@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>WhiteBoard</title>
+  <meta name="description" content="簡單、離線可用的白板。">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="WhiteBoard">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="board">
+    <canvas id="paper"></canvas>
+    <canvas id="ink"></canvas>
+  </div>
+
+  <div id="tray" role="toolbar" aria-label="工具">
+    <div id="markers"></div>
+    <div id="sizes" role="radiogroup" aria-label="筆尖大小"></div>
+    <div class="actions">
+      <button id="btn-clear" class="icon-btn" aria-label="清除白板" title="清除白板">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
+      </button>
+      <button id="btn-paper" class="icon-btn" aria-label="紙張" title="紙張">
+        <svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg>
+      </button>
+      <button id="btn-more" class="icon-btn" aria-label="更多" title="更多">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r=".9" class="fill"/><circle cx="12" cy="12" r=".9" class="fill"/><circle cx="16" cy="12" r=".9" class="fill"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="popover" class="popover" hidden></div>
+  <div id="toast" class="toast" hidden><span id="toast-msg"></span><button id="toast-action"></button></div>
+  <div id="zoom-badge" class="zoom-badge" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

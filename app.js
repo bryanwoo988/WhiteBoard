@@ -1,0 +1,950 @@
+/* WhiteBoard — a simple offline whiteboard PWA */
+(() => {
+  'use strict';
+
+  const VERSION = '1.0.0';
+  const STORE_KEY = 'whiteboard.v1';
+
+  // ---------- Constants ----------
+  const PALETTE = [
+    '#111111', '#1f4fe0', '#e02424', '#16a34a',
+    '#facc15', '#f97316', '#ec4899', '#7c3aed',
+    '#9f1239', '#dc2626', '#f87171', '#fdba74',
+    '#b7791f', '#92400e', '#713f12', '#3f2a1d',
+    '#fde047', '#a3e635', '#4d7c0f', '#808000',
+    '#2f855a', '#2dd4bf', '#7dd3fc', '#0e7490',
+    '#1e1b8a', '#0b2545', '#b794f4', '#a21caf',
+    '#f9a8d4', '#64748b', '#ffffff',
+  ];
+  const DEFAULT_MARKERS = ['#111111', '#1f4fe0', '#e02424', '#16a34a'];
+  const PEN_SIZES = [3, 6, 12];
+  const ERASER_SIZES = [18, 40, 90];
+  const ERASER = 4;
+
+  const BOARDS = [
+    { id: 'white', name: '白色', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
+    { id: 'cream', name: '米色', bg: '#fbf7ec', line: 'rgba(150,120,70,.22)', dark: false },
+    { id: 'mint', name: '淡綠', bg: '#eef7f1', line: 'rgba(60,130,90,.22)', dark: false },
+    { id: 'sky', name: '淡藍', bg: '#eef4fb', line: 'rgba(60,100,170,.22)', dark: false },
+    { id: 'slate', name: '石板', bg: '#2b3036', line: 'rgba(255,255,255,.14)', dark: true },
+    { id: 'chalk', name: '黑板', bg: '#24412f', line: 'rgba(255,255,255,.14)', dark: true },
+    { id: 'black', name: '黑色', bg: '#111214', line: 'rgba(255,255,255,.12)', dark: true },
+  ];
+  const PAPERS = [
+    { id: 'plain', name: '空白' },
+    { id: 'grid', name: '方格' },
+    { id: 'dots', name: '點陣' },
+    { id: 'lined', name: '橫線' },
+    { id: 'iso', name: '等角' },
+    { id: 'staff', name: '五線譜' },
+  ];
+  const GRID = 32;
+
+  // ---------- State ----------
+  const state = {
+    markers: DEFAULT_MARKERS.slice(),
+    tool: 0,
+    penSize: 1,
+    eraserSize: 1,
+    board: 'white',
+    paper: 'plain',
+    settings: { penOnly: false, pressure: true, twoFingerUndo: true },
+    strokes: [],
+    view: { x: 0, y: 0, s: 1 },
+  };
+  let undoStack = [];
+  let redoStack = [];
+
+  // ---------- DOM ----------
+  const $ = (s) => document.querySelector(s);
+  const paperCv = $('#paper');
+  const inkCv = $('#ink');
+  const pctx = paperCv.getContext('2d');
+  const ictx = inkCv.getContext('2d');
+  const markersEl = $('#markers');
+  const sizesEl = $('#sizes');
+  const popover = $('#popover');
+  const toastEl = $('#toast');
+  const zoomBadge = $('#zoom-badge');
+  let dpr = 1, W = 0, H = 0;
+
+  // ---------- Persistence ----------
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (Array.isArray(d.markers) && d.markers.length === 4) state.markers = d.markers;
+      if (typeof d.tool === 'number') state.tool = d.tool;
+      if (typeof d.penSize === 'number') state.penSize = d.penSize;
+      if (typeof d.eraserSize === 'number') state.eraserSize = d.eraserSize;
+      if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
+      if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
+      if (d.settings) Object.assign(state.settings, d.settings);
+      if (Array.isArray(d.strokes)) state.strokes = d.strokes;
+      if (d.view && isFinite(d.view.s)) state.view = d.view;
+    } catch (e) { console.warn('load failed', e); }
+  }
+  let saveTimer = 0;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 300);
+  }
+  function saveNow() {
+    clearTimeout(saveTimer);
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('儲存空間已滿，無法自動儲存');
+    }
+  }
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+  // ---------- Helpers ----------
+  const boardDef = () => BOARDS.find(b => b.id === state.board) || BOARDS[0];
+  const isEraser = () => state.tool === ERASER;
+  const curColor = () => isEraser() ? null : state.markers[state.tool];
+  const curWidth = () => isEraser() ? ERASER_SIZES[state.eraserSize] : PEN_SIZES[state.penSize];
+  const toWorld = (sx, sy) => ({ x: (sx - state.view.x) / state.view.s, y: (sy - state.view.y) / state.view.s });
+  const r1 = (n) => Math.round(n * 10) / 10;
+
+  function shade(hex, amt) {
+    let c = hex.replace('#', '');
+    if (c.length === 3) c = c.split('').map(x => x + x).join('');
+    const n = parseInt(c, 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+    r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+  function luminance(hex) {
+    const n = parseInt(hex.replace('#', ''), 16);
+    return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  }
+
+  // ---------- Canvas sizing ----------
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    W = window.innerWidth; H = window.innerHeight;
+    for (const cv of [paperCv, inkCv]) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+    renderAll();
+  }
+
+  // ---------- Paper rendering ----------
+  function drawPaper(ctx, w, h, view, paperId, board, scaleFactor) {
+    ctx.save();
+    ctx.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+    ctx.fillStyle = board.bg;
+    ctx.fillRect(0, 0, w, h);
+    if (paperId === 'plain') { ctx.restore(); return; }
+    const s = view.s;
+    let step = GRID * s;
+    // keep patterns readable when zoomed far out
+    let mult = 1;
+    while (step * mult < 10) mult *= 2;
+    step *= mult;
+    const ox = ((view.x % step) + step) % step;
+    const oy = ((view.y % step) + step) % step;
+    ctx.strokeStyle = board.line;
+    ctx.fillStyle = board.line;
+    ctx.lineWidth = 1;
+
+    if (paperId === 'grid') {
+      ctx.beginPath();
+      for (let x = ox; x <= w; x += step) { ctx.moveTo(Math.round(x) + .5, 0); ctx.lineTo(Math.round(x) + .5, h); }
+      for (let y = oy; y <= h; y += step) { ctx.moveTo(0, Math.round(y) + .5); ctx.lineTo(w, Math.round(y) + .5); }
+      ctx.stroke();
+    } else if (paperId === 'dots') {
+      const r = Math.max(1, Math.min(2.2, 1.4 * s));
+      ctx.globalAlpha = 1.6;
+      for (let x = ox; x <= w; x += step) for (let y = oy; y <= h; y += step) {
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (paperId === 'lined') {
+      const ls = step * 1.25;
+      const loy = ((view.y % ls) + ls) % ls;
+      ctx.beginPath();
+      for (let y = loy; y <= h; y += ls) { ctx.moveTo(0, Math.round(y) + .5); ctx.lineTo(w, Math.round(y) + .5); }
+      ctx.stroke();
+    } else if (paperId === 'iso') {
+      const hstep = step; // horizontal spacing
+      const vstep = hstep * Math.sqrt(3) / 2;
+      const k = Math.tan(Math.PI / 6); // slope for 30° lines
+      ctx.beginPath();
+      // verticals
+      for (let x = ox; x <= w; x += hstep) { ctx.moveTo(Math.round(x) + .5, 0); ctx.lineTo(Math.round(x) + .5, h); }
+      // diagonals: y = ±k*x + c
+      const span = h + w * k;
+      const dstep = hstep * k * 2; // vertical distance between diagonal lines
+      const o1 = (((view.y - view.x * k) % dstep) + dstep) % dstep;
+      for (let c = o1 - span; c <= span; c += dstep) { ctx.moveTo(0, c); ctx.lineTo(w, c + w * k); }
+      const o2 = (((view.y + view.x * k) % dstep) + dstep) % dstep;
+      for (let c = o2 - span; c <= span + w * k; c += dstep) { ctx.moveTo(0, c); ctx.lineTo(w, c - w * k); }
+      void vstep;
+      ctx.stroke();
+    } else if (paperId === 'staff') {
+      const gap = 12 * s, group = gap * 4 + 72 * s;
+      const goy = ((view.y % group) + group) % group - group;
+      ctx.beginPath();
+      for (let y = goy; y <= h; y += group) {
+        for (let i = 0; i < 5; i++) {
+          const yy = Math.round(y + 36 * s + i * gap) + .5;
+          ctx.moveTo(0, yy); ctx.lineTo(w, yy);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Ink rendering ----------
+  function strokeWidthAt(st, i) {
+    if (!st.r) return st.w;
+    const p = st.r[i];
+    return st.w * (0.35 + 1.15 * p);
+  }
+
+  function drawStroke(ctx, st) {
+    const p = st.p;
+    const n = p.length / 2;
+    if (!n) return;
+    ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = ctx.fillStyle = st.e ? '#000' : st.c;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (n === 1) {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], strokeWidthAt(st, 0) / 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (!st.r) {
+      ctx.lineWidth = st.w;
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      for (let i = 1; i < n - 1; i++) {
+        const mx = (p[i * 2] + p[i * 2 + 2]) / 2, my = (p[i * 2 + 1] + p[i * 2 + 3]) / 2;
+        ctx.quadraticCurveTo(p[i * 2], p[i * 2 + 1], mx, my);
+      }
+      ctx.lineTo(p[(n - 1) * 2], p[(n - 1) * 2 + 1]);
+      ctx.stroke();
+    } else {
+      for (let i = 1; i < n; i++) drawSegment(ctx, st, i);
+    }
+  }
+
+  // draws the smoothed piece of stroke ending around point i
+  function drawSegment(ctx, st, i, live) {
+    const p = st.p;
+    const n = p.length / 2;
+    ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = st.e ? '#000' : st.c;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = strokeWidthAt(st, i);
+    ctx.beginPath();
+    const x0 = p[(i - 1) * 2], y0 = p[(i - 1) * 2 + 1];
+    const x1 = p[i * 2], y1 = p[i * 2 + 1];
+    if (i === 1) {
+      ctx.moveTo(x0, y0);
+    } else {
+      const xa = p[(i - 2) * 2], ya = p[(i - 2) * 2 + 1];
+      ctx.moveTo((xa + x0) / 2, (ya + y0) / 2);
+    }
+    if (i === n - 1 && !live) {
+      ctx.quadraticCurveTo(x0, y0, x1, y1);
+    } else {
+      ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+    }
+    ctx.stroke();
+  }
+
+  function renderInk(ctx, view, strokes, scaleFactor) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(scaleFactor * view.s, 0, 0, scaleFactor * view.s, scaleFactor * view.x, scaleFactor * view.y);
+    for (const st of strokes) drawStroke(ctx, st);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function renderAll() {
+    drawPaper(pctx, W, H, state.view, state.paper, boardDef(), dpr);
+    renderInk(ictx, state.view, state.strokes, dpr);
+    if (drawing && current) drawStroke(ictx, current);
+    updateZoomBadge();
+  }
+  let rafPending = false;
+  function scheduleRender() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; renderAll(); });
+  }
+
+  function setInkTransform() {
+    const v = state.view;
+    ictx.setTransform(dpr * v.s, 0, 0, dpr * v.s, dpr * v.x, dpr * v.y);
+  }
+
+  // ---------- History ----------
+  function pushAction(a) {
+    undoStack.push(a);
+    if (undoStack.length > 500) undoStack.shift();
+    redoStack = [];
+  }
+  function undo() {
+    const a = undoStack.pop();
+    if (!a) return;
+    if (a.type === 'add') state.strokes.pop();
+    else if (a.type === 'clear') state.strokes = a.strokes;
+    redoStack.push(a);
+    renderAll(); save();
+  }
+  function redo() {
+    const a = redoStack.pop();
+    if (!a) return;
+    if (a.type === 'add') state.strokes.push(a.stroke);
+    else if (a.type === 'clear') state.strokes = [];
+    undoStack.push(a);
+    renderAll(); save();
+  }
+  function clearBoard() {
+    if (!state.strokes.length) { toast('白板已經是空的'); return; }
+    const action = { type: 'clear', strokes: state.strokes };
+    pushAction(action);
+    state.strokes = [];
+    renderAll(); save();
+    toast('白板已清除', '復原', () => {
+      if (undoStack[undoStack.length - 1] === action) undo();
+    });
+  }
+
+  // ---------- Input ----------
+  const pointers = new Map(); // id -> {x,y,type}
+  let drawing = false;
+  let current = null;
+  let drawPointerId = null;
+  let drawStartTime = 0;
+  let pinch = null;
+  let panMouse = null;
+  let spaceDown = false;
+  let tapCandidate = null;
+
+  function canDrawWith(e) {
+    if (e.pointerType === 'touch' && state.settings.penOnly) return false;
+    if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2 || spaceDown)) return false;
+    return true;
+  }
+
+  function startStroke(e) {
+    const w = toWorld(e.clientX, e.clientY);
+    const usePressure = state.settings.pressure && e.pointerType === 'pen' && e.pressure > 0;
+    current = {
+      c: isEraser() ? undefined : curColor(),
+      w: curWidth(),
+      e: isEraser() ? 1 : undefined,
+      p: [r1(w.x), r1(w.y)],
+    };
+    if (usePressure) current.r = [r1(e.pressure)];
+    drawing = true;
+    drawPointerId = e.pointerId;
+    drawStartTime = performance.now();
+    setInkTransform();
+    // draw a dot immediately so taps show up
+    ictx.save();
+    drawStroke(ictx, current);
+    ictx.restore();
+  }
+
+  function extendStroke(e) {
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    const list = events.length ? events : [e];
+    setInkTransform();
+    const minDist = 0.6 / state.view.s;
+    for (const ev of list) {
+      const w = toWorld(ev.clientX, ev.clientY);
+      const p = current.p;
+      const lx = p[p.length - 2], ly = p[p.length - 1];
+      if (Math.hypot(w.x - lx, w.y - ly) < minDist) continue;
+      p.push(r1(w.x), r1(w.y));
+      if (current.r) current.r.push(r1(ev.pressure || 0.5));
+      drawSegment(ictx, current, p.length / 2 - 1, true);
+    }
+    ictx.globalCompositeOperation = 'source-over';
+  }
+
+  function endStroke(cancel) {
+    if (!drawing) return;
+    drawing = false;
+    drawPointerId = null;
+    const st = current;
+    current = null;
+    if (cancel) { renderAll(); return; }
+    state.strokes.push(st);
+    pushAction({ type: 'add', stroke: st });
+    // re-render to finish the tail and ensure consistent smoothing
+    renderAll();
+    save();
+  }
+
+  function pinchStart() {
+    const pts = [...pointers.values()].slice(0, 2);
+    const cx = (pts[0].x + pts[1].x) / 2, cy = (pts[0].y + pts[1].y) / 2;
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    pinch = { cx, cy, d, view: { ...state.view }, t: performance.now(), moved: 0, ids: [...pointers.keys()].slice(0, 2) };
+  }
+  function pinchMove() {
+    const a = pointers.get(pinch.ids[0]), b = pointers.get(pinch.ids[1]);
+    if (!a || !b) return;
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const v0 = pinch.view;
+    let s = clamp(v0.s * d / pinch.d, 0.2, 8);
+    // keep world point under initial centroid under current centroid
+    const wx = (pinch.cx - v0.x) / v0.s, wy = (pinch.cy - v0.y) / v0.s;
+    state.view = { s, x: cx - wx * s, y: cy - wy * s };
+    pinch.moved = Math.max(pinch.moved, Math.hypot(cx - pinch.cx, cy - pinch.cy), Math.abs(d - pinch.d));
+    scheduleRender();
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function singlePanStart(p) { panMouse = { x: p.x, y: p.y, view: { ...state.view } }; }
+  function singlePanMove(p) {
+    state.view = { ...panMouse.view, x: panMouse.view.x + (p.x - panMouse.x), y: panMouse.view.y + (p.y - panMouse.y) };
+    scheduleRender();
+  }
+
+  inkCv.addEventListener('pointerdown', (e) => {
+    closePopover();
+    inkCv.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+    const touches = [...pointers.values()].filter(p => p.type === 'touch').length;
+
+    if (e.pointerType === 'touch' && touches >= 2) {
+      // second finger: switch from drawing to pinch if the stroke just started
+      if (drawing && pointers.get(drawPointerId)?.type === 'touch') {
+        const young = performance.now() - drawStartTime < 300 || current.p.length < 16;
+        if (young) endStroke(true);
+        else return; // treat as palm, keep drawing
+      }
+      panMouse = null;
+      if (touches === 2) {
+        pinchStart();
+        tapCandidate = { t: performance.now(), n: 2 };
+      } else if (tapCandidate) tapCandidate.n = touches;
+      return;
+    }
+
+    if (drawing) return; // already drawing with another pointer
+
+    if (canDrawWith(e)) {
+      startStroke(e);
+    } else {
+      singlePanStart({ x: e.clientX, y: e.clientY });
+    }
+  });
+
+  inkCv.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (drawing && e.pointerId === drawPointerId) { extendStroke(e); return; }
+    if (pinch && pinch.ids.includes(e.pointerId)) { pinchMove(); return; }
+    if (panMouse && p) singlePanMove(p);
+  });
+
+  function pointerEnd(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (drawing && e.pointerId === drawPointerId) {
+      endStroke(e.type === 'pointercancel' && current && current.p.length < 4);
+    }
+    if (pinch && pinch.ids.includes(e.pointerId)) {
+      const quick = performance.now() - pinch.t < 260 && pinch.moved < 12;
+      if (quick && tapCandidate && state.settings.twoFingerUndo) {
+        if (tapCandidate.n >= 3) { redo(); toastShort('重做'); }
+        else { undo(); toastShort('復原'); }
+        tapCandidate = null;
+      }
+      pinch = null;
+      save();
+      if (pointers.size >= 2) { pinchStart(); }
+    }
+    if (pointers.size === 0) {
+      tapCandidate = null;
+      if (panMouse) { panMouse = null; save(); }
+    }
+  }
+  inkCv.addEventListener('pointerup', pointerEnd);
+  inkCv.addEventListener('pointercancel', pointerEnd);
+  inkCv.addEventListener('lostpointercapture', pointerEnd);
+  inkCv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Wheel: pan, ctrl/⌘ + wheel (or trackpad pinch) zooms
+  inkCv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const v = state.view;
+    if (e.ctrlKey || e.metaKey) {
+      const s = clamp(v.s * Math.exp(-e.deltaY * 0.01), 0.2, 8);
+      const wx = (e.clientX - v.x) / v.s, wy = (e.clientY - v.y) / v.s;
+      state.view = { s, x: e.clientX - wx * s, y: e.clientY - wy * s };
+    } else {
+      state.view = { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY };
+    }
+    scheduleRender(); save();
+  }, { passive: false });
+
+  // Block Safari page gestures
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.target === inkCv) e.preventDefault(); }, { passive: false });
+
+  // Keyboard
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); exportImage(); return; }
+    if (mod && e.key === '0') { e.preventDefault(); resetView(); return; }
+    if (mod) return;
+    if (e.key === ' ') { spaceDown = true; inkCv.style.cursor = 'grab'; }
+    if (e.key >= '1' && e.key <= '4') selectTool(+e.key - 1);
+    if (e.key.toLowerCase() === 'e') selectTool(ERASER);
+    if (e.key === '[') setSize(-1, true);
+    if (e.key === ']') setSize(1, true);
+    if (e.key === 'Escape') closePopover();
+  });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; inkCv.style.cursor = ''; } });
+
+  // ---------- View ----------
+  function resetView() {
+    state.view = { x: 0, y: 0, s: 1 };
+    renderAll(); save();
+  }
+  function updateZoomBadge() {
+    const v = state.view;
+    const off = Math.abs(v.s - 1) > 0.01 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+    zoomBadge.hidden = !off;
+    if (off) zoomBadge.textContent = Math.round(v.s * 100) + '% · 點此重設';
+  }
+  zoomBadge.addEventListener('click', resetView);
+
+  // ---------- Tray UI ----------
+  function markerSVG(color, active) {
+    const body = color;
+    const dark = shade(color, -0.35);
+    const light = luminance(color) > 0.85;
+    const outline = light ? 'stroke="#c7c7cc" stroke-width="1"' : '';
+    // nib only shows on active marker (cap removed)
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      ${active ? `<path d="M13 22 L14.5 8 Q17 3 19.5 8 L21 22 Z" fill="${dark}" ${outline}/>
+      <path d="M9 34 L11 22 H23 L25 34 Z" fill="${shade(color, -0.15)}" ${outline}/>`
+      : `<rect x="8" y="14" width="18" height="10" rx="3" fill="${shade(color, 0.08)}" ${outline}/>
+      <path d="M6 34 Q6 24 10 22 H24 Q28 24 28 34 Z" fill="${shade(color, 0.08)}" ${outline}/>`}
+      <rect x="4" y="32" width="26" height="70" rx="6" fill="${body}" ${outline}/>
+      <rect x="4" y="44" width="26" height="5" fill="${light ? '#e5e5ea' : shade(color, 0.25)}" opacity=".9"/>
+    </svg>`;
+  }
+  function eraserSVG(active) {
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      <rect x="2" y="22" width="30" height="80" rx="6" fill="#8e8e93"/>
+      <rect x="2" y="22" width="30" height="12" rx="6" fill="#aeaeb2"/>
+      <rect x="2" y="28" width="30" height="6" fill="#aeaeb2"/>
+      ${active ? '<rect x="7" y="46" width="20" height="3" rx="1.5" fill="#d1d1d6"/>' : ''}
+    </svg>`;
+  }
+
+  function renderTray() {
+    markersEl.innerHTML = '';
+    state.markers.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'marker' + (state.tool === i ? ' active' : '');
+      b.setAttribute('aria-label', `筆 ${i + 1}`);
+      b.setAttribute('aria-pressed', state.tool === i);
+      b.innerHTML = markerSVG(c, state.tool === i);
+      attachMarkerHandlers(b, i);
+      markersEl.appendChild(b);
+    });
+    const er = document.createElement('button');
+    er.className = 'marker' + (isEraser() ? ' active' : '');
+    er.setAttribute('aria-label', '橡皮擦');
+    er.setAttribute('aria-pressed', isEraser());
+    er.innerHTML = eraserSVG(isEraser());
+    er.addEventListener('click', () => selectTool(ERASER));
+    markersEl.appendChild(er);
+    renderSizes();
+  }
+
+  function attachMarkerHandlers(b, i) {
+    let lpTimer = 0, longPressed = false;
+    b.addEventListener('pointerdown', () => {
+      longPressed = false;
+      lpTimer = setTimeout(() => { longPressed = true; selectTool(i, true); openColorPicker(i); }, 450);
+    });
+    const cancel = () => clearTimeout(lpTimer);
+    b.addEventListener('pointerup', cancel);
+    b.addEventListener('pointerleave', cancel);
+    b.addEventListener('pointercancel', cancel);
+    b.addEventListener('click', () => {
+      if (longPressed) return;
+      if (state.tool === i) {
+        if (popover.dataset.kind === 'color' && +popover.dataset.marker === i) closePopover();
+        else openColorPicker(i);
+      } else selectTool(i);
+    });
+  }
+
+  function selectTool(i, keepPopover) {
+    state.tool = i;
+    if (!keepPopover) closePopover();
+    renderTray();
+    save();
+  }
+
+  function renderSizes() {
+    sizesEl.innerHTML = '';
+    const er = isEraser();
+    const color = er ? '#8e8e93' : curColor();
+    const visual = er ? [8, 13, 19] : [5, 9, 14];
+    const idx = er ? state.eraserSize : state.penSize;
+    const names = ['細', '中', '粗'];
+    visual.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.className = 'size' + (i === idx ? ' active' : '');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', i === idx);
+      b.setAttribute('aria-label', names[i]);
+      const dot = document.createElement('span');
+      dot.style.width = dot.style.height = d + 'px';
+      if (luminance(color) > 0.85) { dot.style.background = color; dot.style.boxShadow = 'inset 0 0 0 1px #aeaeb2'; }
+      else dot.style.background = color;
+      b.appendChild(dot);
+      b.addEventListener('click', () => setSize(i));
+      sizesEl.appendChild(b);
+    });
+  }
+  function setSize(i, relative) {
+    const key = isEraser() ? 'eraserSize' : 'penSize';
+    state[key] = relative ? clamp(state[key] + i, 0, 2) : i;
+    renderSizes(); save();
+  }
+
+  // ---------- Popovers ----------
+  let backdrop = null;
+  function openPopover(kind, html, anchorEl, opts = {}) {
+    popover.innerHTML = html;
+    popover.dataset.kind = kind;
+    popover.hidden = false;
+    popover.className = 'popover' + (opts.cls ? ' ' + opts.cls : '');
+    // position
+    popover.style.left = popover.style.right = popover.style.top = popover.style.bottom = '';
+    const trayH = document.getElementById('tray').getBoundingClientRect().height;
+    popover.style.bottom = (trayH + 8) + 'px';
+    const pw = popover.offsetWidth;
+    const r = anchorEl.getBoundingClientRect();
+    let left = r.left + r.width / 2 - pw / 2;
+    left = clamp(left, 8, window.innerWidth - pw - 8);
+    popover.style.left = left + 'px';
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.className = 'backdrop';
+      backdrop.addEventListener('pointerdown', (e) => { e.preventDefault(); closePopover(); });
+      document.body.appendChild(backdrop);
+    }
+  }
+  function closePopover() {
+    popover.hidden = true;
+    popover.innerHTML = '';
+    delete popover.dataset.kind;
+    delete popover.dataset.marker;
+    if (backdrop) { backdrop.remove(); backdrop = null; }
+  }
+
+  function openColorPicker(i) {
+    const cur = state.markers[i].toLowerCase();
+    const inPalette = PALETTE.includes(cur);
+    let html = '<div class="swatches">';
+    for (const c of PALETTE) {
+      html += `<button class="swatch${c === cur ? ' selected' : ''}" style="background:${c}" data-c="${c}" aria-label="${c}"></button>`;
+    }
+    html += `<label class="swatch custom${inPalette ? '' : ' selected'}" title="自訂顏色" aria-label="自訂顏色"><input type="color" value="${cur.length === 7 ? cur : '#000000'}"></label>`;
+    html += '</div>';
+    const anchor = markersEl.children[i];
+    openPopover('color', html, anchor);
+    popover.dataset.marker = i;
+    popover.querySelectorAll('.swatch[data-c]').forEach(s => s.addEventListener('click', () => {
+      state.markers[i] = s.dataset.c;
+      closePopover(); renderTray(); save();
+    }));
+    const input = popover.querySelector('input[type=color]');
+    input.addEventListener('input', () => { state.markers[i] = input.value; renderTray(); popover.dataset.marker = i; save(); });
+    input.addEventListener('change', () => { state.markers[i] = input.value; closePopover(); renderTray(); save(); });
+  }
+
+  function paperThumb(paperId, board) {
+    const c = document.createElement('canvas');
+    const sf = 2;
+    c.width = 84 * sf; c.height = 64 * sf;
+    drawPaper(c.getContext('2d'), 84, 64, { x: 4, y: 4, s: 0.5 }, paperId, board, sf);
+    return c;
+  }
+
+  function openPaperPicker() {
+    const board = boardDef();
+    let html = '<div class="pop-title">紙張</div><div class="papers">';
+    for (const p of PAPERS) html += `<button class="paper-opt${p.id === state.paper ? ' selected' : ''}" data-p="${p.id}"><span class="thumb"></span>${p.name}</button>`;
+    html += '</div><div class="pop-title">白板顏色</div><div class="boards">';
+    for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state.board ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${b.name}" title="${b.name}"></button>`;
+    html += '</div>';
+    openPopover('paper', html, $('#btn-paper'));
+    popover.querySelectorAll('.paper-opt').forEach(btn => {
+      btn.querySelector('.thumb').replaceWith(paperThumb(btn.dataset.p, board));
+      btn.addEventListener('click', () => { state.paper = btn.dataset.p; renderAll(); save(); openPaperPicker(); });
+    });
+    popover.querySelectorAll('[data-b]').forEach(btn => btn.addEventListener('click', () => {
+      setBoard(btn.dataset.b); openPaperPicker();
+    }));
+  }
+
+  function setBoard(id) {
+    const prev = boardDef();
+    state.board = id;
+    const b = boardDef();
+    // swap black/white ink on the first marker when switching light <-> dark so it stays visible
+    if (prev.dark !== b.dark) {
+      state.markers = state.markers.map(c => {
+        if (b.dark && luminance(c) < 0.12) return '#ffffff';
+        if (!b.dark && luminance(c) > 0.95) return '#111111';
+        return c;
+      });
+    }
+    applyTheme();
+    renderTray(); renderAll(); save();
+  }
+  function applyTheme() {
+    const b = boardDef();
+    document.body.classList.toggle('dark', b.dark);
+    document.body.style.background = b.bg;
+    document.querySelector('meta[name=theme-color]').setAttribute('content', b.bg);
+  }
+
+  const ICONS = {
+    share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>',
+    image: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 3-3 5 5"/></svg>',
+    undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
+    redo: '<svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>',
+    fit: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    save: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    open: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
+    help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17h.01"/></svg>',
+    install: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>',
+  };
+
+  let deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+
+  function openMenu() {
+    const item = (id, icon, label, sub, disabled) =>
+      `<button class="menu-item" data-act="${id}"${disabled ? ' disabled' : ''}>${ICONS[icon]}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    const html = `<div class="menu-head">WhiteBoard v${VERSION}</div>
+      ${item('share', 'share', '分享白板')}
+      ${item('export', 'image', '匯出圖片', 'PNG')}
+      <hr>
+      ${item('undo', 'undo', '復原', null, !undoStack.length)}
+      ${item('redo', 'redo', '重做', null, !redoStack.length)}
+      ${item('fit', 'fit', '顯示全部內容', null, !state.strokes.length)}
+      <hr>
+      ${item('savefile', 'save', '儲存白板檔案', '.whiteboard.json')}
+      ${item('openfile', 'open', '開啟白板檔案')}
+      <hr>
+      ${item('settings', 'gear', '設定')}
+      ${item('help', 'help', '使用說明')}
+      ${deferredInstall ? item('install', 'install', '安裝 App') : ''}`;
+    openPopover('menu', html, $('#btn-more'), { cls: 'menu' });
+    popover.style.left = ''; popover.style.right = '8px';
+    popover.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => menuAction(b.dataset.act)));
+  }
+
+  function menuAction(act) {
+    switch (act) {
+      case 'share': closePopover(); shareBoard(); break;
+      case 'export': closePopover(); exportImage(); break;
+      case 'undo': undo(); openMenu(); break;
+      case 'redo': redo(); openMenu(); break;
+      case 'fit': closePopover(); fitContent(); break;
+      case 'savefile': closePopover(); saveFile(); break;
+      case 'openfile': closePopover(); openFile(); break;
+      case 'settings': openSettings(); break;
+      case 'help': openHelp(); break;
+      case 'install': closePopover(); deferredInstall.prompt(); deferredInstall.userChoice.finally(() => { deferredInstall = null; }); break;
+    }
+  }
+
+  function openSettings() {
+    const row = (key, label, sub) => `<label class="toggle-row"><span>${label}<small>${sub}</small></span>
+      <span class="switch"><input type="checkbox" data-k="${key}" ${state.settings[key] ? 'checked' : ''}><span></span></span></label>`;
+    const html = `<div class="menu-head">設定</div>
+      ${row('penOnly', '只用觸控筆畫圖', '手指用來移動與縮放')}
+      ${row('pressure', '壓力感應', '觸控筆用力越大，線條越粗')}
+      ${row('twoFingerUndo', '雙指點擊復原', '三指點擊重做')}`;
+    openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
+    popover.style.left = ''; popover.style.right = '8px';
+    popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
+      state.settings[inp.dataset.k] = inp.checked; save();
+    }));
+  }
+
+  function openHelp() {
+    const html = `<div class="help">
+      <h3>使用說明</h3>
+      <ul>
+        <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
+        <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
+        <li>灰色的是<b>橡皮擦</b>。</li>
+        <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
+        <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
+        <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
+        <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
+      </ul>
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–4 選筆、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>
+    </div>`;
+    openPopover('help', html, $('#btn-more'), { cls: 'menu' });
+    popover.style.left = ''; popover.style.right = '8px';
+  }
+
+  $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
+  $('#btn-paper').addEventListener('click', () => popover.dataset.kind === 'paper' ? closePopover() : openPaperPicker());
+  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help'].includes(popover.dataset.kind) ? closePopover() : openMenu());
+
+  // ---------- Export ----------
+  function contentBounds() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const st of state.strokes) {
+      if (st.e) continue;
+      const pad = st.w;
+      for (let i = 0; i < st.p.length; i += 2) {
+        const x = st.p[i], y = st.p[i + 1];
+        if (x - pad < minX) minX = x - pad;
+        if (y - pad < minY) minY = y - pad;
+        if (x + pad > maxX) maxX = x + pad;
+        if (y + pad > maxY) maxY = y + pad;
+      }
+    }
+    return isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+  }
+
+  function fitContent() {
+    const b = contentBounds();
+    if (!b) return;
+    const trayH = document.getElementById('tray').getBoundingClientRect().height;
+    const aw = W - 48, ah = H - trayH - 48;
+    const s = clamp(Math.min(aw / (b.maxX - b.minX), ah / (b.maxY - b.minY)), 0.2, 4);
+    state.view = { s, x: 24 + (aw - (b.maxX - b.minX) * s) / 2 - b.minX * s, y: 24 + (ah - (b.maxY - b.minY) * s) / 2 - b.minY * s };
+    renderAll(); save();
+  }
+
+  function renderImage() {
+    // export what is visible on screen, at device resolution
+    const sf = Math.max(2, dpr);
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * sf); c.height = Math.round(H * sf);
+    const ctx = c.getContext('2d');
+    drawPaper(ctx, W, H, state.view, state.paper, boardDef(), sf);
+    const ink = document.createElement('canvas');
+    ink.width = c.width; ink.height = c.height;
+    renderInk(ink.getContext('2d'), state.view, state.strokes, sf);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(ink, 0, 0);
+    return new Promise(res => c.toBlob(res, 'image/png'));
+  }
+
+  function fileStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async function exportImage() {
+    const blob = await renderImage();
+    download(blob, `whiteboard-${fileStamp()}.png`);
+    toast('圖片已匯出');
+  }
+
+  async function shareBoard() {
+    const blob = await renderImage();
+    const file = new File([blob], `whiteboard-${fileStamp()}.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'WhiteBoard' }); }
+      catch (e) { if (e.name !== 'AbortError') toast('分享失敗'); }
+    } else {
+      download(blob, file.name);
+      toast('此瀏覽器不支援分享，已改為下載圖片');
+    }
+  }
+
+  function saveFile() {
+    const data = { app: 'whiteboard', version: 1, board: state.board, paper: state.paper, strokes: state.strokes };
+    download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `whiteboard-${fileStamp()}.whiteboard.json`);
+  }
+  function openFile() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return;
+      try {
+        const d = JSON.parse(await f.text());
+        if (d.app !== 'whiteboard' || !Array.isArray(d.strokes)) throw new Error('bad file');
+        pushAction({ type: 'clear', strokes: state.strokes });
+        state.strokes = d.strokes.filter(s => s && Array.isArray(s.p));
+        if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
+        if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
+        applyTheme(); renderTray(); fitContent(); renderAll(); save();
+        toast('已開啟白板', '復原', undo);
+      } catch (e) { toast('無法開啟這個檔案'); }
+    });
+    inp.click();
+  }
+
+  // ---------- Toast ----------
+  let toastTimer = 0;
+  function toast(msg, actionLabel, action, ms = 4000) {
+    clearTimeout(toastTimer);
+    $('#toast-msg').textContent = msg;
+    const btn = $('#toast-action');
+    btn.textContent = actionLabel || '';
+    btn.onclick = action ? () => { action(); hideToast(); } : null;
+    toastEl.hidden = false;
+    toastTimer = setTimeout(hideToast, ms);
+  }
+  function toastShort(msg) { toast(msg, null, null, 900); }
+  function hideToast() { toastEl.hidden = true; }
+
+  // ---------- Init ----------
+  load();
+  applyTheme();
+  renderTray();
+  resize();
+  window.addEventListener('resize', resize);
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+    });
+  }
+
+  // expose for debugging/tests
+  window.__wb = { state, undo, redo, renderAll };
+})();
