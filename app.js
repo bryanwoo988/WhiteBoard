@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -61,7 +61,7 @@
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
       exported: '圖片已下載',
-      savePhoto: '存成照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
@@ -70,6 +70,7 @@
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
+        <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。</li>
         <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
@@ -90,7 +91,7 @@
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
       exported: 'Image downloaded',
-      savePhoto: 'Save as Photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
@@ -99,6 +100,7 @@
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
+        <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them.</li>
         <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
@@ -130,6 +132,7 @@
     settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light' },
     lang: null, // null = follow device language
     strokes: [],
+    images: [], // placed photos: {id, x, y, w, h} in board coordinates; pixels live in IndexedDB
     view: { x: 0, y: 0, s: 1 },
   };
   let undoStack = [];
@@ -168,6 +171,7 @@
       if (d.settings) Object.assign(state.settings, d.settings);
       if (d.lang && I18N[d.lang]) { state.lang = d.lang; lang = d.lang; }
       if (Array.isArray(d.strokes)) state.strokes = d.strokes;
+      if (Array.isArray(d.images)) state.images = d.images.filter(im => im && im.id && isFinite(im.w) && isFinite(im.h));
       if (d.view && isFinite(d.view.s)) state.view = d.view;
     } catch (e) { console.warn('load failed', e); }
   }
@@ -372,6 +376,7 @@
 
   function renderAll() {
     drawPaper(pctx, W, H, state.view, state.paper, boardDef(), dpr);
+    drawPhotos(pctx, state.view, state.images, dpr);
     renderInk(ictx, state.view, state.strokes, dpr);
     if (drawing && current) drawStroke(ictx, current);
     updateZoomBadge();
@@ -398,7 +403,8 @@
     const a = undoStack.pop();
     if (!a) return;
     if (a.type === 'add') state.strokes.pop();
-    else if (a.type === 'clear') state.strokes = a.strokes;
+    else if (a.type === 'image') state.images = state.images.filter(im => im !== a.image);
+    else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
     redoStack.push(a);
     renderAll(); save();
   }
@@ -406,15 +412,17 @@
     const a = redoStack.pop();
     if (!a) return;
     if (a.type === 'add') state.strokes.push(a.stroke);
-    else if (a.type === 'clear') state.strokes = [];
+    else if (a.type === 'image') state.images.push(a.image);
+    else if (a.type === 'clear') { state.strokes = []; state.images = []; }
     undoStack.push(a);
     renderAll(); save();
   }
   function clearBoard() {
-    if (!state.strokes.length) { toast(t('alreadyEmpty')); return; }
-    const action = { type: 'clear', strokes: state.strokes };
+    if (!state.strokes.length && !state.images.length) { toast(t('alreadyEmpty')); return; }
+    const action = { type: 'clear', strokes: state.strokes, images: state.images };
     pushAction(action);
     state.strokes = [];
+    state.images = [];
     renderAll(); save();
     toast(t('cleared'), t('undo'), () => {
       if (undoStack[undoStack.length - 1] === action) undo();
@@ -631,7 +639,8 @@
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
     if (e.key === '[') setSize(-1, true);
     if (e.key === ']') setSize(1, true);
-    if (e.key === 'Escape') { closePopover(); closePhotoSheet(); }
+    if (e.key === 'Escape') { closePopover(); closePhotoSheet(); if (placing) endPlacing(false); }
+    if (e.key === 'Enter' && placing) endPlacing(true);
   });
   window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; inkCv.style.cursor = ''; } });
 
@@ -884,7 +893,7 @@
       <hr>
       ${item('undo', 'undo', t('undo'), null, !undoStack.length)}
       ${item('redo', 'redo', t('redo'), null, !redoStack.length)}
-      ${item('fit', 'fit', t('showAll'), null, !state.strokes.length)}
+      ${item('fit', 'fit', t('showAll'), null, !state.strokes.length && !state.images.length)}
       <hr>
       ${item('savefile', 'save', t('saveFile'), '.whiteboard.json')}
       ${item('openfile', 'open', t('openFile'))}
@@ -961,7 +970,7 @@
     document.documentElement.lang = lang;
     $('#tray').setAttribute('aria-label', t('tools'));
     $('#sizes').setAttribute('aria-label', t('penSizes'));
-    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-more', 'more']]) {
+    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-photo', 'insertPhoto'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-more', 'more']]) {
       $(id).setAttribute('aria-label', t(key));
       $(id).title = t(key);
     }
@@ -977,6 +986,7 @@
   }
 
   $('#btn-penonly').addEventListener('click', () => { closePopover(); togglePenOnly(); });
+  $('#btn-photo').addEventListener('click', () => { closePopover(); pickPhoto(); });
   $('#btn-save').addEventListener('click', () => { closePopover(); exportImage(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
   $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper'].includes(popover.dataset.kind) ? closePopover() : openMenu());
@@ -994,6 +1004,10 @@
         if (x + pad > maxX) maxX = x + pad;
         if (y + pad > maxY) maxY = y + pad;
       }
+    }
+    for (const im of state.images) {
+      minX = Math.min(minX, im.x); minY = Math.min(minY, im.y);
+      maxX = Math.max(maxX, im.x + im.w); maxY = Math.max(maxY, im.y + im.h);
     }
     return isFinite(minX) ? { minX, minY, maxX, maxY } : null;
   }
@@ -1015,6 +1029,7 @@
     c.width = Math.round(W * sf); c.height = Math.round(H * sf);
     const ctx = c.getContext('2d');
     drawPaper(ctx, W, H, state.view, state.paper, boardDef(), sf);
+    drawPhotos(ctx, state.view, state.images, sf);
     const ink = document.createElement('canvas');
     ink.width = c.width; ink.height = c.height;
     renderInk(ink.getContext('2d'), state.view, state.strokes, sf);
@@ -1095,8 +1110,14 @@
     }
   }
 
-  function saveFile() {
-    const data = { app: 'whiteboard', version: 1, board: state.board, darkBoard: state.darkBoard, paper: state.paper, strokes: state.strokes };
+  const blobToDataURL = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  async function saveFile() {
+    const images = [];
+    for (const im of state.images) {
+      const blob = await idb.get(im.id).catch(() => null);
+      if (blob) images.push({ x: im.x, y: im.y, w: im.w, h: im.h, data: await blobToDataURL(blob) });
+    }
+    const data = { app: 'whiteboard', version: 1, board: state.board, darkBoard: state.darkBoard, paper: state.paper, strokes: state.strokes, images };
     download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `whiteboard-${fileStamp()}.whiteboard.json`);
   }
   function openFile() {
@@ -1107,8 +1128,18 @@
       try {
         const d = JSON.parse(await f.text());
         if (d.app !== 'whiteboard' || !Array.isArray(d.strokes)) throw new Error('bad file');
-        pushAction({ type: 'clear', strokes: state.strokes });
+        const images = [];
+        for (const im of Array.isArray(d.images) ? d.images : []) {
+          if (!im || typeof im.data !== 'string' || !im.data.startsWith('data:image/')) continue;
+          const blob = await (await fetch(im.data)).blob();
+          const id = newImageId();
+          await idb.put(id, blob);
+          loadPhoto(id, blob);
+          images.push({ id, x: +im.x || 0, y: +im.y || 0, w: +im.w || 100, h: +im.h || 100 });
+        }
+        pushAction({ type: 'clear', strokes: state.strokes, images: state.images });
         state.strokes = d.strokes.filter(s => s && Array.isArray(s.p));
+        state.images = images;
         if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
         if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
         if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
@@ -1117,6 +1148,197 @@
       } catch (e) { toast(t('badFile')); }
     });
     inp.click();
+  }
+
+  // ---------- Photos ----------
+  // Tiny IndexedDB key/value store for photo blobs (too big for localStorage).
+  const idb = (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('whiteboard', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('images');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+    const run = (mode, fn) => open().then(db => new Promise((res, rej) => {
+      const tx = db.transaction('images', mode);
+      const req = fn(tx.objectStore('images'));
+      tx.oncomplete = () => res(req && req.result);
+      tx.onerror = tx.onabort = () => rej(tx.error);
+    }));
+    return {
+      put: (k, v) => run('readwrite', st => st.put(v, k)),
+      get: (k) => run('readonly', st => st.get(k)),
+      del: (k) => run('readwrite', st => st.delete(k)),
+      keys: () => run('readonly', st => st.getAllKeys()),
+    };
+  })();
+
+  const photoCache = new Map(); // id -> HTMLImageElement (once loaded)
+  const newImageId = () => 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+
+  function loadPhoto(id, blob) {
+    return new Promise((res) => {
+      const img = new Image();
+      img.onload = () => { photoCache.set(id, img); res(img); };
+      img.onerror = () => res(null);
+      img.src = URL.createObjectURL(blob);
+    });
+  }
+
+  function drawPhotos(ctx, view, images, sf) {
+    if (!images.length) return;
+    ctx.save();
+    ctx.setTransform(sf * view.s, 0, 0, sf * view.s, sf * view.x, sf * view.y);
+    ctx.imageSmoothingQuality = 'high';
+    for (const im of images) {
+      const img = photoCache.get(im.id);
+      if (img) ctx.drawImage(img, im.x, im.y, im.w, im.h);
+    }
+    ctx.restore();
+  }
+
+  async function restorePhotos() {
+    const ids = new Set(state.images.map(im => im.id));
+    await Promise.all([...ids].map(async (id) => {
+      const blob = await idb.get(id).catch(() => null);
+      if (blob) await loadPhoto(id, blob);
+    }));
+    renderAll();
+    // forget photos that are no longer on the board (undo history doesn't survive a reload)
+    try { for (const k of await idb.keys()) if (!ids.has(k)) idb.del(k); } catch (e) { /* ignore */ }
+  }
+
+  function pickPhoto() {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.addEventListener('change', () => { if (inp.files[0]) importPhoto(inp.files[0]); });
+    inp.click();
+  }
+
+  // Scale big camera photos down so they stay light on storage.
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const MAX = 2048;
+      const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const keepAlpha = /png|gif|webp/.test(file.type);
+      const blob = await new Promise(res => c.toBlob(res, keepAlpha ? 'image/png' : 'image/jpeg', 0.88));
+      return { blob, w, h };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  async function importPhoto(file) {
+    let shrunk;
+    try { shrunk = await shrinkPhoto(file); } catch (e) { toast(t('photoFailed')); return; }
+    if (!shrunk.blob) { toast(t('photoFailed')); return; }
+    const id = newImageId();
+    try { await idb.put(id, shrunk.blob); } catch (e) { toast(t('storageFull')); return; }
+    const img = await loadPhoto(id, shrunk.blob);
+    if (!img) { toast(t('photoFailed')); idb.del(id); return; }
+    startPlacing(id, img, shrunk.w / shrunk.h);
+  }
+
+  // --- placing: move / resize the new photo before it is fixed on the board ---
+  let placing = null;
+  function startPlacing(id, img, aspect) {
+    const trayH = document.getElementById('tray').getBoundingClientRect().height;
+    const areaW = W - 48, areaH = H - trayH - 140;
+    let w = Math.min(areaW, areaH * aspect) * 0.85;
+    let h = w / aspect;
+    const box = { x: (W - w) / 2, y: 70 + (areaH - h) / 2, w, h };
+
+    const layer = document.createElement('div');
+    layer.className = 'place-layer';
+    layer.innerHTML = `<div class="place-hint">${t('placeHint')}</div>
+      <div class="place-box"><span class="place-handle" aria-hidden="true"></span></div>
+      <div class="place-bar">
+        <button class="pill" data-act="cancel">${t('cancel')}</button>
+        <button class="pill primary" data-act="done">${t('done')}</button>
+      </div>`;
+    const boxEl = layer.querySelector('.place-box');
+    boxEl.prepend(img.cloneNode());
+    document.body.appendChild(layer);
+    placing = { id, aspect, box, layer, boxEl, pointers: new Map(), gesture: null };
+    layoutPlaceBox();
+
+    layer.querySelector('[data-act="cancel"]').addEventListener('click', () => endPlacing(false));
+    layer.querySelector('[data-act="done"]').addEventListener('click', () => endPlacing(true));
+    layer.addEventListener('pointerdown', placeDown);
+    layer.addEventListener('pointermove', placeMove);
+    layer.addEventListener('pointerup', placeUp);
+    layer.addEventListener('pointercancel', placeUp);
+  }
+  function layoutPlaceBox() {
+    const { box, boxEl } = placing;
+    boxEl.style.transform = `translate(${box.x}px, ${box.y}px)`;
+    boxEl.style.width = box.w + 'px';
+    boxEl.style.height = box.h + 'px';
+  }
+  function placeGestureStart() {
+    const P = placing;
+    const pts = [...P.pointers.values()];
+    const b = { ...P.box };
+    if (pts.length >= 2) {
+      const [a, c] = pts;
+      P.gesture = { kind: 'pinch', b, cx: (a.x + c.x) / 2, cy: (a.y + c.y) / 2, d: Math.hypot(a.x - c.x, a.y - c.y) || 1 };
+    } else if (pts.length === 1) {
+      P.gesture = { kind: pts[0].handle ? 'resize' : 'drag', b, sx: pts[0].x, sy: pts[0].y };
+    } else P.gesture = null;
+  }
+  function placeDown(e) {
+    if (e.target.closest('.place-bar')) return;
+    e.preventDefault();
+    placing.layer.setPointerCapture(e.pointerId);
+    placing.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, handle: !!e.target.closest('.place-handle') });
+    placeGestureStart();
+  }
+  function placeMove(e) {
+    const P = placing;
+    if (!P || !P.pointers.has(e.pointerId)) return;
+    const pt = P.pointers.get(e.pointerId);
+    pt.x = e.clientX; pt.y = e.clientY;
+    const g = P.gesture; if (!g) return;
+    const minW = 40;
+    if (g.kind === 'drag') {
+      P.box.x = g.b.x + (pt.x - g.sx);
+      P.box.y = g.b.y + (pt.y - g.sy);
+    } else if (g.kind === 'resize') {
+      // keep the top-left corner fixed and the aspect ratio
+      const w = Math.max(minW, Math.max(pt.x - g.b.x, (pt.y - g.b.y) * P.aspect));
+      P.box.w = w; P.box.h = w / P.aspect;
+    } else if (g.kind === 'pinch') {
+      const [a, c] = [...P.pointers.values()];
+      const cx = (a.x + c.x) / 2, cy = (a.y + c.y) / 2;
+      const k = Math.max(minW / g.b.w, (Math.hypot(a.x - c.x, a.y - c.y) || 1) / g.d);
+      P.box.w = g.b.w * k; P.box.h = g.b.h * k;
+      P.box.x = cx - (g.cx - g.b.x) * k;
+      P.box.y = cy - (g.cy - g.b.y) * k;
+    }
+    layoutPlaceBox();
+  }
+  function placeUp(e) {
+    if (!placing || !placing.pointers.has(e.pointerId)) return;
+    placing.pointers.delete(e.pointerId);
+    placeGestureStart();
+  }
+  function endPlacing(keep) {
+    const P = placing;
+    if (!P) return;
+    placing = null;
+    P.layer.remove();
+    if (!keep) { photoCache.delete(P.id); idb.del(P.id).catch(() => {}); return; }
+    const v = state.view;
+    const image = { id: P.id, x: r1((P.box.x - v.x) / v.s), y: r1((P.box.y - v.y) / v.s), w: r1(P.box.w / v.s), h: r1(P.box.h / v.s) };
+    state.images.push(image);
+    pushAction({ type: 'image', image });
+    renderAll(); save();
   }
 
   // ---------- Toast ----------
@@ -1135,6 +1357,7 @@
 
   // ---------- Init ----------
   load();
+  restorePhotos();
   applyLanguage();
   applyTheme();
   renderTray();
@@ -1160,5 +1383,5 @@
   }
 
   // expose for debugging/tests
-  window.__wb = { state, undo, redo, renderAll };
+  window.__wb = { state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k) };
 })();
