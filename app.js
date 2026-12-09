@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -22,23 +22,92 @@
   const ERASER = 4;
 
   const BOARDS = [
-    { id: 'white', name: '白色', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
-    { id: 'cream', name: '米色', bg: '#fbf7ec', line: 'rgba(150,120,70,.22)', dark: false },
-    { id: 'mint', name: '淡綠', bg: '#eef7f1', line: 'rgba(60,130,90,.22)', dark: false },
-    { id: 'sky', name: '淡藍', bg: '#eef4fb', line: 'rgba(60,100,170,.22)', dark: false },
-    { id: 'slate', name: '石板', bg: '#2b3036', line: 'rgba(255,255,255,.14)', dark: true },
-    { id: 'chalk', name: '黑板', bg: '#24412f', line: 'rgba(255,255,255,.14)', dark: true },
-    { id: 'black', name: '黑色', bg: '#111214', line: 'rgba(255,255,255,.12)', dark: true },
+    { id: 'white', name: 'b_white', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
+    { id: 'cream', name: 'b_cream', bg: '#fbf7ec', line: 'rgba(150,120,70,.22)', dark: false },
+    { id: 'mint', name: 'b_mint', bg: '#eef7f1', line: 'rgba(60,130,90,.22)', dark: false },
+    { id: 'sky', name: 'b_sky', bg: '#eef4fb', line: 'rgba(60,100,170,.22)', dark: false },
+    { id: 'slate', name: 'b_slate', bg: '#2b3036', line: 'rgba(255,255,255,.14)', dark: true },
+    { id: 'chalk', name: 'b_chalk', bg: '#24412f', line: 'rgba(255,255,255,.14)', dark: true },
+    { id: 'black', name: 'b_black', bg: '#111214', line: 'rgba(255,255,255,.12)', dark: true },
   ];
   const PAPERS = [
-    { id: 'plain', name: '空白' },
-    { id: 'grid', name: '方格' },
-    { id: 'dots', name: '點陣' },
-    { id: 'lined', name: '橫線' },
-    { id: 'iso', name: '等角' },
-    { id: 'staff', name: '五線譜' },
+    { id: 'plain', name: 'p_plain' },
+    { id: 'grid', name: 'p_grid' },
+    { id: 'dots', name: 'p_dots' },
+    { id: 'lined', name: 'p_lined' },
+    { id: 'iso', name: 'p_iso' },
+    { id: 'staff', name: 'p_staff' },
   ];
   const GRID = 32;
+
+  // ---------- i18n ----------
+  const LANGS = [
+    { id: 'zh-Hant', label: '中文' },
+    { id: 'en', label: 'English' },
+  ];
+  const I18N = {
+    'zh-Hant': {
+      tools: '工具', penSizes: '筆尖大小', clearBoard: '清除白板', paper: '紙張', more: '更多',
+      b_white: '白色', b_cream: '米色', b_mint: '淡綠', b_sky: '淡藍', b_slate: '石板', b_chalk: '黑板', b_black: '黑色',
+      p_plain: '空白', p_grid: '方格', p_dots: '點陣', p_lined: '橫線', p_iso: '等角', p_staff: '五線譜',
+      storageFull: '儲存空間已滿，無法自動儲存', alreadyEmpty: '白板已經是空的', cleared: '白板已清除',
+      undo: '復原', redo: '重做', tapReset: '點此重設', pen: '筆', eraser: '橡皮擦',
+      thin: '細', medium: '中', thick: '粗', customColor: '自訂顏色', boardColor: '白板顏色',
+      shareBoard: '分享白板', exportImage: '匯出圖片', showAll: '顯示全部內容', saveFile: '儲存白板檔案', openFile: '開啟白板檔案',
+      settings: '設定', help: '使用說明', install: '安裝 App', language: '語言',
+      penOnly: '只用觸控筆畫圖', penOnlySub: '手指用來移動與縮放',
+      pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
+      twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
+      exported: '圖片已匯出', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      opened: '已開啟白板', badFile: '無法開啟這個檔案',
+      helpBody: `<ul>
+        <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
+        <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
+        <li>灰色的是<b>橡皮擦</b>。</li>
+        <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
+        <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
+        <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
+        <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
+      </ul>
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–4 選筆、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
+    },
+    en: {
+      tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More',
+      b_white: 'White', b_cream: 'Cream', b_mint: 'Mint', b_sky: 'Sky', b_slate: 'Slate', b_chalk: 'Chalkboard', b_black: 'Black',
+      p_plain: 'Plain', p_grid: 'Grid', p_dots: 'Dots', p_lined: 'Lined', p_iso: 'Isometric', p_staff: 'Music staff',
+      storageFull: 'Storage is full — autosave failed', alreadyEmpty: 'The board is already empty', cleared: 'Board cleared',
+      undo: 'Undo', redo: 'Redo', tapReset: 'tap to reset', pen: 'Pen', eraser: 'Eraser',
+      thin: 'Thin', medium: 'Medium', thick: 'Thick', customColor: 'Custom color', boardColor: 'Board color',
+      shareBoard: 'Share Board', exportImage: 'Export Image', showAll: 'Show All', saveFile: 'Save Board File', openFile: 'Open Board File',
+      settings: 'Settings', help: 'Help', install: 'Install App', language: 'Language',
+      penOnly: 'Draw with stylus only', penOnlySub: 'Fingers pan and zoom',
+      pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
+      twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
+      exported: 'Image exported', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      opened: 'Board opened', badFile: 'Can’t open this file',
+      helpBody: `<ul>
+        <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
+        <li>The three dots on the right set the <b>pen size</b>.</li>
+        <li>The gray block is the <b>eraser</b>.</li>
+        <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
+        <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
+        <li>The trash can clears the board — you can <b>undo</b> right away.</li>
+        <li>Your board is saved on this device automatically and works offline.</li>
+      </ul>
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–4 pens, E eraser, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
+    },
+  };
+  function detectLang() {
+    const prefs = navigator.languages || [navigator.language || 'en'];
+    for (const l of prefs) {
+      const low = String(l).toLowerCase();
+      if (low.startsWith('zh')) return 'zh-Hant';
+      if (low.startsWith('en')) return 'en';
+    }
+    return 'en';
+  }
+  let lang = detectLang();
+  const t = (k) => (I18N[lang] && I18N[lang][k]) ?? I18N.en[k] ?? k;
 
   // ---------- State ----------
   const state = {
@@ -49,6 +118,7 @@
     board: 'white',
     paper: 'plain',
     settings: { penOnly: false, pressure: true, twoFingerUndo: true },
+    lang: null, // null = follow device language
     strokes: [],
     view: { x: 0, y: 0, s: 1 },
   };
@@ -81,6 +151,7 @@
       if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
       if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
       if (d.settings) Object.assign(state.settings, d.settings);
+      if (d.lang && I18N[d.lang]) { state.lang = d.lang; lang = d.lang; }
       if (Array.isArray(d.strokes)) state.strokes = d.strokes;
       if (d.view && isFinite(d.view.s)) state.view = d.view;
     } catch (e) { console.warn('load failed', e); }
@@ -95,7 +166,7 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch (e) {
-      toast('儲存空間已滿，無法自動儲存');
+      toast(t('storageFull'));
     }
   }
   window.addEventListener('pagehide', saveNow);
@@ -313,12 +384,12 @@
     renderAll(); save();
   }
   function clearBoard() {
-    if (!state.strokes.length) { toast('白板已經是空的'); return; }
+    if (!state.strokes.length) { toast(t('alreadyEmpty')); return; }
     const action = { type: 'clear', strokes: state.strokes };
     pushAction(action);
     state.strokes = [];
     renderAll(); save();
-    toast('白板已清除', '復原', () => {
+    toast(t('cleared'), t('undo'), () => {
       if (undoStack[undoStack.length - 1] === action) undo();
     });
   }
@@ -466,8 +537,8 @@
     if (pinch && pinch.ids.includes(e.pointerId)) {
       const quick = performance.now() - pinch.t < 260 && pinch.moved < 12;
       if (quick && tapCandidate && state.settings.twoFingerUndo) {
-        if (tapCandidate.n >= 3) { redo(); toastShort('重做'); }
-        else { undo(); toastShort('復原'); }
+        if (tapCandidate.n >= 3) { redo(); toastShort(t('redo')); }
+        else { undo(); toastShort(t('undo')); }
         tapCandidate = null;
       }
       pinch = null;
@@ -497,6 +568,22 @@
     }
     scheduleRender(); save();
   }, { passive: false });
+
+  // iOS Safari ignores user-scalable=no; stop double-tap zoom on the tray and popovers
+  // while still letting the second tap act as a normal tap.
+  let lastTouchEnd = 0;
+  for (const el of [document.getElementById('tray'), popover]) {
+    el.addEventListener('touchend', (e) => {
+      const now = e.timeStamp;
+      if (now - lastTouchEnd < 350 && e.changedTouches.length === 1) {
+        const target = e.target.closest('button, label, input');
+        e.preventDefault();
+        if (target) target.click();
+      }
+      lastTouchEnd = now;
+    }, { passive: false });
+  }
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
   // Block Safari page gestures
   for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault());
@@ -529,7 +616,7 @@
     const v = state.view;
     const off = Math.abs(v.s - 1) > 0.01 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
     zoomBadge.hidden = !off;
-    if (off) zoomBadge.textContent = Math.round(v.s * 100) + '% · 點此重設';
+    if (off) zoomBadge.textContent = Math.round(v.s * 100) + '% · ' + t('tapReset');
   }
   zoomBadge.addEventListener('click', resetView);
 
@@ -563,7 +650,7 @@
     state.markers.forEach((c, i) => {
       const b = document.createElement('button');
       b.className = 'marker' + (state.tool === i ? ' active' : '');
-      b.setAttribute('aria-label', `筆 ${i + 1}`);
+      b.setAttribute('aria-label', t('pen') + ' ' + (i + 1));
       b.setAttribute('aria-pressed', state.tool === i);
       b.innerHTML = markerSVG(c, state.tool === i);
       attachMarkerHandlers(b, i);
@@ -571,7 +658,7 @@
     });
     const er = document.createElement('button');
     er.className = 'marker' + (isEraser() ? ' active' : '');
-    er.setAttribute('aria-label', '橡皮擦');
+    er.setAttribute('aria-label', t('eraser'));
     er.setAttribute('aria-pressed', isEraser());
     er.innerHTML = eraserSVG(isEraser());
     er.addEventListener('click', () => selectTool(ERASER));
@@ -611,7 +698,7 @@
     const color = er ? '#8e8e93' : curColor();
     const visual = er ? [8, 13, 19] : [5, 9, 14];
     const idx = er ? state.eraserSize : state.penSize;
-    const names = ['細', '中', '粗'];
+    const names = [t('thin'), t('medium'), t('thick')];
     visual.forEach((d, i) => {
       const b = document.createElement('button');
       b.className = 'size' + (i === idx ? ' active' : '');
@@ -655,6 +742,8 @@
       backdrop.addEventListener('pointerdown', (e) => { e.preventDefault(); closePopover(); });
       document.body.appendChild(backdrop);
     }
+    // leave the tray uncovered so its buttons can toggle popovers directly
+    backdrop.style.bottom = trayH + 'px';
   }
   function closePopover() {
     popover.hidden = true;
@@ -671,7 +760,7 @@
     for (const c of PALETTE) {
       html += `<button class="swatch${c === cur ? ' selected' : ''}" style="background:${c}" data-c="${c}" aria-label="${c}"></button>`;
     }
-    html += `<label class="swatch custom${inPalette ? '' : ' selected'}" title="自訂顏色" aria-label="自訂顏色"><input type="color" value="${cur.length === 7 ? cur : '#000000'}"></label>`;
+    html += `<label class="swatch custom${inPalette ? '' : ' selected'}" title="${t('customColor')}" aria-label="${t('customColor')}"><input type="color" value="${cur.length === 7 ? cur : '#000000'}"></label>`;
     html += '</div>';
     const anchor = markersEl.children[i];
     openPopover('color', html, anchor);
@@ -695,10 +784,10 @@
 
   function openPaperPicker() {
     const board = boardDef();
-    let html = '<div class="pop-title">紙張</div><div class="papers">';
-    for (const p of PAPERS) html += `<button class="paper-opt${p.id === state.paper ? ' selected' : ''}" data-p="${p.id}"><span class="thumb"></span>${p.name}</button>`;
-    html += '</div><div class="pop-title">白板顏色</div><div class="boards">';
-    for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state.board ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${b.name}" title="${b.name}"></button>`;
+    let html = `<div class="pop-title">${t('paper')}</div><div class="papers">`;
+    for (const p of PAPERS) html += `<button class="paper-opt${p.id === state.paper ? ' selected' : ''}" data-p="${p.id}"><span class="thumb"></span>${t(p.name)}</button>`;
+    html += `</div><div class="pop-title">${t('boardColor')}</div><div class="boards">`;
+    for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state.board ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${t(b.name)}" title="${t(b.name)}"></button>`;
     html += '</div>';
     openPopover('paper', html, $('#btn-paper'));
     popover.querySelectorAll('.paper-opt').forEach(btn => {
@@ -752,19 +841,19 @@
     const item = (id, icon, label, sub, disabled) =>
       `<button class="menu-item" data-act="${id}"${disabled ? ' disabled' : ''}>${ICONS[icon]}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
     const html = `<div class="menu-head">WhiteBoard v${VERSION}</div>
-      ${item('share', 'share', '分享白板')}
-      ${item('export', 'image', '匯出圖片', 'PNG')}
+      ${item('share', 'share', t('shareBoard'))}
+      ${item('export', 'image', t('exportImage'), 'PNG')}
       <hr>
-      ${item('undo', 'undo', '復原', null, !undoStack.length)}
-      ${item('redo', 'redo', '重做', null, !redoStack.length)}
-      ${item('fit', 'fit', '顯示全部內容', null, !state.strokes.length)}
+      ${item('undo', 'undo', t('undo'), null, !undoStack.length)}
+      ${item('redo', 'redo', t('redo'), null, !redoStack.length)}
+      ${item('fit', 'fit', t('showAll'), null, !state.strokes.length)}
       <hr>
-      ${item('savefile', 'save', '儲存白板檔案', '.whiteboard.json')}
-      ${item('openfile', 'open', '開啟白板檔案')}
+      ${item('savefile', 'save', t('saveFile'), '.whiteboard.json')}
+      ${item('openfile', 'open', t('openFile'))}
       <hr>
-      ${item('settings', 'gear', '設定')}
-      ${item('help', 'help', '使用說明')}
-      ${deferredInstall ? item('install', 'install', '安裝 App') : ''}`;
+      ${item('settings', 'gear', t('settings'))}
+      ${item('help', 'help', t('help'))}
+      ${deferredInstall ? item('install', 'install', t('install')) : ''}`;
     openPopover('menu', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => menuAction(b.dataset.act)));
@@ -788,30 +877,43 @@
   function openSettings() {
     const row = (key, label, sub) => `<label class="toggle-row"><span>${label}<small>${sub}</small></span>
       <span class="switch"><input type="checkbox" data-k="${key}" ${state.settings[key] ? 'checked' : ''}><span></span></span></label>`;
-    const html = `<div class="menu-head">設定</div>
-      ${row('penOnly', '只用觸控筆畫圖', '手指用來移動與縮放')}
-      ${row('pressure', '壓力感應', '觸控筆用力越大，線條越粗')}
-      ${row('twoFingerUndo', '雙指點擊復原', '三指點擊重做')}`;
+    const html = `<div class="menu-head">${t('settings')}</div>
+      ${row('penOnly', t('penOnly'), t('penOnlySub'))}
+      ${row('pressure', t('pressure'), t('pressureSub'))}
+      ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
+      <div class="toggle-row"><span>${t('language')}</span><span class="seg">${LANGS.map(l => `<button data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.label}</button>`).join('')}</span></div>`;
     openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
       state.settings[inp.dataset.k] = inp.checked; save();
     }));
+    popover.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+      setLang(b.dataset.lang);
+      openSettings();
+    }));
+  }
+
+  function setLang(id) {
+    if (!I18N[id]) return;
+    lang = id;
+    state.lang = id;
+    applyLanguage();
+    renderTray(); updateZoomBadge(); save();
+  }
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    $('#tray').setAttribute('aria-label', t('tools'));
+    $('#sizes').setAttribute('aria-label', t('penSizes'));
+    for (const [id, key] of [['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
+      $(id).setAttribute('aria-label', t(key));
+      $(id).title = t(key);
+    }
   }
 
   function openHelp() {
     const html = `<div class="help">
-      <h3>使用說明</h3>
-      <ul>
-        <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
-        <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
-        <li>灰色的是<b>橡皮擦</b>。</li>
-        <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
-        <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
-        <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
-        <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
-      </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–4 選筆、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>
+      <h3>${t('help')}</h3>
+      ${t('helpBody')}
     </div>`;
     openPopover('help', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
@@ -880,7 +982,7 @@
   async function exportImage() {
     const blob = await renderImage();
     download(blob, `whiteboard-${fileStamp()}.png`);
-    toast('圖片已匯出');
+    toast(t('exported'));
   }
 
   async function shareBoard() {
@@ -888,10 +990,10 @@
     const file = new File([blob], `whiteboard-${fileStamp()}.png`, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: 'WhiteBoard' }); }
-      catch (e) { if (e.name !== 'AbortError') toast('分享失敗'); }
+      catch (e) { if (e.name !== 'AbortError') toast(t('shareFailed')); }
     } else {
       download(blob, file.name);
-      toast('此瀏覽器不支援分享，已改為下載圖片');
+      toast(t('shareFallback'));
     }
   }
 
@@ -912,8 +1014,8 @@
         if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
         if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
         applyTheme(); renderTray(); fitContent(); renderAll(); save();
-        toast('已開啟白板', '復原', undo);
-      } catch (e) { toast('無法開啟這個檔案'); }
+        toast(t('opened'), t('undo'), undo);
+      } catch (e) { toast(t('badFile')); }
     });
     inp.click();
   }
@@ -934,6 +1036,7 @@
 
   // ---------- Init ----------
   load();
+  applyLanguage();
   applyTheme();
   renderTray();
   resize();

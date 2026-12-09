@@ -19,6 +19,7 @@ html, body {
   color: var(--ui);
   background: #fff;
   overscroll-behavior: none;
+  touch-action: manipulation; /* no double-tap zoom anywhere */
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
 }
@@ -36,6 +37,7 @@ html, body {
   pointer-events: none;
   background: linear-gradient(to top, rgba(255,255,255,.92) 0%, rgba(255,255,255,.6) 60%, rgba(255,255,255,0) 100%);
   z-index: 10;
+  touch-action: none; /* tray never pans or zooms the page */
 }
 body.dark #tray { background: linear-gradient(to top, rgba(30,32,34,.85) 0%, rgba(30,32,34,.45) 60%, rgba(30,32,34,0) 100%); }
 #tray > * { pointer-events: auto; }
@@ -138,6 +140,12 @@ body.dark .icon-btn { color: #c7c7cc; }
 .menu hr { border: 0; border-top: 1px solid var(--ui-line); margin: 6px 12px; }
 
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; font-size: 16px; }
+.seg { display: inline-flex; background: rgba(120,120,128,.14); border-radius: 9px; padding: 2px; flex: 0 0 auto; }
+.seg button {
+  appearance: none; border: 0; background: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--ui);
+  padding: 6px 12px; border-radius: 7px;
+}
+.seg button.on { background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .toggle-row small { display: block; font-size: 12.5px; color: var(--ui-muted); }
 .switch { position: relative; width: 51px; height: 31px; flex: 0 0 51px; }
 .switch input { opacity: 0; width: 0; height: 0; }
@@ -171,3 +179,5 @@ body.dark .icon-btn { color: #c7c7cc; }
   z-index: 20; background: rgba(40,40,42,.82); color: #fff; font-size: 13px; font-weight: 600;
   padding: 6px 12px; border-radius: 14px; cursor: pointer;
 }
+
+button, label, .popover, .toast, .zoom-badge { touch-action: manipulation; }

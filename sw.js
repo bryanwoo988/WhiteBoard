@@ -1,5 +1,5 @@
 /* Offline cache for WhiteBoard */
-const CACHE = 'whiteboard-v1.0.0';
+const CACHE = 'whiteboard-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
