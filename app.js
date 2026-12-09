@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.12.2';
+  const VERSION = '1.13.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -24,6 +24,15 @@
   const PEN_COUNT = DEFAULT_MARKERS.length;
   const ERASER = PEN_COUNT; // eraser sits right after the pens in the tray
   const LASER = ERASER + 1;  // then the laser pointer
+  const HL = LASER + 1;      // highlighter
+  const LASSO = HL + 1;      // lasso select
+  const TEXT = LASSO + 1;    // text boxes
+  const HL_PALETTE = ['#ffe14d', '#b5f25c', '#6fe3ff', '#ff94dc', '#ffb54d', '#c9a6ff', '#ff6b6b', '#9aa0a6'];
+  const HL_RANGE = [8, 60];
+  const TEXT_RANGE = [12, 120];
+  const HL_ALPHA = 0.38;
+  const TEXT_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif';
+  const TEXT_LH = 1.25; // line height, in font sizes
 
   const BOARDS = [
     { id: 'white', name: 'b_white', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
@@ -67,12 +76,17 @@
       savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', inkFollows: '筆跡跟著照片移動',
       myBoards: '我的白板', newBoard: '新增白板', boardWord: '白板', deleteConfirm: '確定刪除？', rename: '重新命名', boardDeleted: '已刪除白板',
       laser: '雷射筆', hideTray: '隱藏工具列', showTray: '顯示工具列',
+      highlighter: '螢光筆', lasso: '圈選', text: '文字', copy: '複製', deleted: '已刪除', nothingSelected: '沒有圈到筆跡',
+      selHint: '拖曳移動，拉角落或雙指縮放',
       shapeSnap: '形狀自動修正', shapeSnapSub: '畫完停住不放，自動變成直線、圓形、方形或三角形', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
         <li>面板下面的<b>粗細滑桿</b>左右拉動調整粗細；再點一次已選的橡皮擦也能調它的大小。</li>
         <li>灰色的是<b>橡皮擦</b>；黑色紅頭的是<b>雷射筆</b>（預設關閉），簡報時指東西用，軌跡幾秒後自動消失，不會留在白板上。</li>
+        <li><b>螢光筆</b>是半透明的，畫在字上面字還是看得清楚；點兩下可以換顏色和粗細。</li>
+        <li><b>圈選</b>（紫色那支）：用手指或觸控筆把筆跡圈起來，就能整組拖曳移動、拉角落或雙指縮放，也可以複製或刪除。點框外面完成。</li>
+        <li><b>文字</b>：選文字工具後點一下白板就能打字，點旁邊完成；點已有的文字可以修改，把字刪光就會移除。再點一次文字工具可以換顏色和大小。</li>
         <li><b>形狀自動修正</b>：畫完<b>停住不放</b>半秒，會變成整齊的直線、圓形、方形或三角形。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
@@ -84,7 +98,7 @@
         <li>在「設定 → 工具列」可以選擇要顯示哪些筆和按鈕、調整順序；暫時用不到的可以關掉，之後再打開。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、L 雷射筆、H 隱藏工具列、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、M 螢光筆、S 圈選、T 文字、P 觸控筆模式、E 橡皮擦、L 雷射筆、H 隱藏工具列、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
     },
     en: {
       tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More', paperBoard: 'Paper & Board Color', toolbarEdit: 'Toolbar', toolbarEditSub: 'Choose which tools show and their order', drawTools: 'Pens & tools', trayButtons: 'Buttons', moveUp: 'Move up', moveDown: 'Move down', moreAlways: '“⋯ More” always shows. Buttons you turn off are in the More menu.', on: 'On', off: 'Off', resetToolbar: 'Reset to default',
@@ -103,12 +117,17 @@
       savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', inkFollows: 'Move ink with photo',
       myBoards: 'My Boards', newBoard: 'New Board', boardWord: 'Board', deleteConfirm: 'Delete?', rename: 'Rename', boardDeleted: 'Board deleted',
       laser: 'Laser Pointer', hideTray: 'Hide Toolbar', showTray: 'Show Toolbar',
+      highlighter: 'Highlighter', lasso: 'Lasso', text: 'Text', copy: 'Copy', deleted: 'Deleted', nothingSelected: 'Nothing inside the loop',
+      selHint: 'Drag to move. Drag the corner or pinch to resize.',
       shapeSnap: 'Shape snapping', shapeSnapSub: 'Hold still at the end of a stroke to turn it into a line, circle, rectangle or triangle', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
         <li>Drag the <b>size slider</b> at the bottom of that panel to set the size; tap the selected eraser again to size it too.</li>
         <li>The gray block is the <b>eraser</b>; the black one with a red tip is the <b>laser pointer</b> (off by default) for presenting — its trail fades after a moment and is never saved.</li>
+        <li>The <b>highlighter</b> is see-through, so text under it stays readable. Tap it again to change its color and size.</li>
+        <li><b>Lasso</b> (the purple one): draw a loop around some ink to move it, resize it (drag the corner or pinch), copy or delete it. Tap outside to finish.</li>
+        <li><b>Text</b>: pick the text tool and tap the board to type; tap elsewhere when done. Tap existing text to edit it — delete all of it to remove it. Tap the tool again for color and size.</li>
         <li><b>Shape snapping</b>: at the end of a stroke, <b>hold still</b> for half a second and it becomes a clean line, circle, rectangle or triangle.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
@@ -120,7 +139,7 @@
         <li>In <b>Settings → Toolbar</b> you choose which pens and buttons show and in what order — turn off what you don't need and bring it back any time.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, P stylus mode, E eraser, L laser, H hide toolbar, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, M highlighter, S lasso, T text, P stylus mode, E eraser, L laser, H hide toolbar, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
     },
   };
   function detectLang() {
@@ -136,7 +155,7 @@
   const t = (k) => (I18N[lang] && I18N[lang][k]) ?? I18N.en[k] ?? k;
 
   // Toolbar layout: which tools/buttons show and in what order.
-  const TRAY_TOOLS = ['p0', 'p1', 'p2', 'eraser', 'laser'];
+  const TRAY_TOOLS = ['p0', 'p1', 'p2', 'hl', 'eraser', 'lasso', 'text', 'laser'];
   const TRAY_BUTTONS = ['penonly', 'photo', 'save', 'clear'];
   function defaultToolbar() { return { tools: TRAY_TOOLS.slice(), buttons: TRAY_BUTTONS.slice(), off: ['laser'] }; }
   function cleanToolbar(tb) {
@@ -144,7 +163,13 @@
     if (!tb || typeof tb !== 'object') return d;
     const pick = (list, all) => {
       const out = (Array.isArray(list) ? list : []).filter((x, i, a) => all.includes(x) && a.indexOf(x) === i);
-      for (const x of all) if (!out.includes(x)) out.push(x);
+      // tools added in a later version go to their default spot
+      all.forEach((x, k) => {
+        if (out.includes(x)) return;
+        let at = 0;
+        for (let j = k - 1; j >= 0; j--) { const q = out.indexOf(all[j]); if (q >= 0) { at = q + 1; break; } }
+        out.splice(at, 0, x);
+      });
       return out;
     };
     const off = (Array.isArray(tb.off) ? tb.off : d.off).filter((x, i, a) => (TRAY_TOOLS.includes(x) || TRAY_BUTTONS.includes(x)) && a.indexOf(x) === i);
@@ -152,8 +177,9 @@
     if (['p0', 'p1', 'p2'].every(p => off.includes(p))) off.splice(off.indexOf('p0'), 1);
     return { tools: pick(tb.tools, TRAY_TOOLS), buttons: pick(tb.buttons, TRAY_BUTTONS), off };
   }
-  const toolIndex = (id) => id === 'eraser' ? ERASER : id === 'laser' ? LASER : +id.slice(1);
-  const toolId = (i) => i === ERASER ? 'eraser' : i === LASER ? 'laser' : 'p' + i;
+  const TOOL_IDS = { eraser: ERASER, laser: LASER, hl: HL, lasso: LASSO, text: TEXT };
+  const toolIndex = (id) => id in TOOL_IDS ? TOOL_IDS[id] : +id.slice(1);
+  const toolId = (i) => Object.keys(TOOL_IDS).find(k => TOOL_IDS[k] === i) || 'p' + i;
   const isShown = (id) => !state.toolbar.off.includes(id);
   const isPenId = (id) => /^p\d$/.test(id);
 
@@ -163,6 +189,10 @@
     tool: 0,
     penWidth: 6,
     eraserWidth: 40,
+    hlColor: HL_PALETTE[0],
+    hlWidth: 22,
+    textColor: '#111111',
+    textSize: 28,
     board: 'white',      // board used in light mode
     darkBoard: 'slate',  // board used in dark mode
     paper: 'plain',
@@ -201,6 +231,7 @@
         // boards saved with 4 pens stored the eraser as tool 4
         const eraser = Array.isArray(d.markers) && d.markers.length === 4 ? 4 : ERASER;
         state.tool = d.tool === eraser ? ERASER : (d.tool === LASER && eraser !== LASER ? LASER : (d.tool < PEN_COUNT ? d.tool : 0));
+        if (eraser === ERASER && [HL, LASSO, TEXT].includes(d.tool)) state.tool = d.tool;
       }
       if (isFinite(d.penWidth)) state.penWidth = clamp(d.penWidth, PEN_RANGE[0], PEN_RANGE[1]);
       else if (PEN_SIZES[d.penSize]) state.penWidth = PEN_SIZES[d.penSize];
@@ -208,6 +239,10 @@
       else if (ERASER_SIZES[d.eraserSize]) state.eraserWidth = ERASER_SIZES[d.eraserSize];
       if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
       if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
+      if (typeof d.hlColor === 'string') state.hlColor = d.hlColor;
+      if (isFinite(d.hlWidth)) state.hlWidth = clamp(d.hlWidth, HL_RANGE[0], HL_RANGE[1]);
+      if (typeof d.textColor === 'string') state.textColor = d.textColor;
+      if (isFinite(d.textSize)) state.textSize = clamp(d.textSize, TEXT_RANGE[0], TEXT_RANGE[1]);
       if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
       if (d.settings) Object.assign(state.settings, d.settings);
       if (d.lang && I18N[d.lang]) { state.lang = d.lang; lang = d.lang; }
@@ -284,8 +319,19 @@
   }
   const isEraser = () => state.tool === ERASER;
   const isLaser = () => state.tool === LASER;
-  const curColor = () => isEraser() || isLaser() ? null : state.markers[state.tool];
-  const curWidth = () => isEraser() ? state.eraserWidth : state.penWidth;
+  const isHL = () => state.tool === HL;
+  const isLasso = () => state.tool === LASSO;
+  const isText = () => state.tool === TEXT;
+  const toolColor = (i) => i < PEN_COUNT ? state.markers[i] : i === HL ? state.hlColor : i === TEXT ? state.textColor : null;
+  function setToolColor(i, c) {
+    if (i < PEN_COUNT) state.markers[i] = c;
+    else if (i === HL) state.hlColor = c;
+    else if (i === TEXT) state.textColor = c;
+  }
+  const curColor = () => toolColor(state.tool);
+  const WIDTH_KEY = { [ERASER]: 'eraserWidth', [HL]: 'hlWidth', [TEXT]: 'textSize' };
+  const widthKey = () => WIDTH_KEY[state.tool] || 'penWidth';
+  const curWidth = () => state[widthKey()];
   const toWorld = (sx, sy) => ({ x: (sx - state.view.x) / state.view.s, y: (sy - state.view.y) / state.view.s });
   const r1 = (n) => Math.round(n * 10) / 10;
 
@@ -307,7 +353,7 @@
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     W = window.innerWidth; H = window.innerHeight;
-    for (const cv of [paperCv, inkCv, laserCv]) {
+    for (const cv of [paperCv, inkCv, laserCv, lassoCv]) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
     }
@@ -388,11 +434,47 @@
     return st.w * (0.35 + 1.15 * p);
   }
 
+  // Text boxes live in the stroke list ({T: text, c, w: font size, p: [x, y] top-left}).
+  const fontFor = (size) => `500 ${size}px ${TEXT_FONT}`;
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  function textBox(st) {
+    measureCtx.font = fontFor(st.w);
+    const lines = String(st.T).split('\n');
+    let w = 0;
+    for (const l of lines) w = Math.max(w, measureCtx.measureText(l).width);
+    return { x: st.p[0], y: st.p[1], w: Math.max(w, st.w * 0.3), h: lines.length * st.w * TEXT_LH };
+  }
+  function drawText(ctx, st) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = inkColor(st.c);
+    ctx.font = fontFor(st.w);
+    ctx.textBaseline = 'top';
+    String(st.T).split('\n').forEach((line, i) => ctx.fillText(line, st.p[0], st.p[1] + st.w * (TEXT_LH - 1) / 2 + i * st.w * TEXT_LH));
+  }
+  // world-space bounding box of any stroke or text
+  function itemBounds(st) {
+    if (st.T != null) { const b = textBox(st); return { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }; }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const pad = st.w / 2;
+    for (let i = 0; i < st.p.length; i += 2) {
+      const x = st.p[i], y = st.p[i + 1];
+      if (x - pad < minX) minX = x - pad;
+      if (y - pad < minY) minY = y - pad;
+      if (x + pad > maxX) maxX = x + pad;
+      if (y + pad > maxY) maxY = y + pad;
+    }
+    return { minX, minY, maxX, maxY };
+  }
+
   function drawStroke(ctx, st) {
+    if (st.T != null) { drawText(ctx, st); return; }
     const p = st.p;
     const n = p.length / 2;
     if (!n) return;
-    ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+    // highlighter: see-through and multiplied, so ink underneath stays dark
+    ctx.globalAlpha = st.h ? HL_ALPHA : 1;
+    ctx.globalCompositeOperation = st.e ? 'destination-out' : st.h ? 'multiply' : 'source-over';
     ctx.strokeStyle = ctx.fillStyle = st.e ? '#000' : inkColor(st.c);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -400,6 +482,7 @@
       ctx.beginPath();
       ctx.arc(p[0], p[1], strokeWidthAt(st, 0) / 2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
       return;
     }
     if (st.k) {
@@ -411,6 +494,7 @@
       for (let i = 1; i < n; i++) ctx.lineTo(p[i * 2], p[i * 2 + 1]);
       if (st.k === 2) ctx.closePath();
       ctx.stroke();
+      ctx.globalAlpha = 1;
       return;
     }
     if (!st.r) {
@@ -426,12 +510,14 @@
     } else {
       for (let i = 1; i < n; i++) drawSegment(ctx, st, i);
     }
+    ctx.globalAlpha = 1;
   }
 
   // draws the smoothed piece of stroke ending around point i
   function drawSegment(ctx, st, i, live) {
     const p = st.p;
     const n = p.length / 2;
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
     ctx.strokeStyle = st.e ? '#000' : inkColor(st.c);
     ctx.lineCap = 'round';
@@ -461,13 +547,16 @@
     ctx.setTransform(scaleFactor * view.s, 0, 0, scaleFactor * view.s, scaleFactor * view.x, scaleFactor * view.y);
     for (const st of strokes) drawStroke(ctx, st);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
 
   function renderAll() {
     drawPaper(pctx, W, H, state.view, state.paper, boardDef(), dpr);
     drawPhotos(pctx, state.view, state.images, dpr);
+    // items being moved or typed are drawn by their own layer instead
     const moving = placing && placing.inkOn ? placing.attached : null;
-    renderInk(ictx, state.view, moving ? state.strokes.filter(st => !moving.has(st)) : state.strokes, dpr);
+    const typing = textEdit ? textEdit.item : null;
+    renderInk(ictx, state.view, moving || typing ? state.strokes.filter(st => st !== typing && !(moving && moving.has(st))) : state.strokes, dpr);
     if (drawing && current) drawStroke(ictx, current);
     updateZoomBadge();
   }
@@ -502,6 +591,9 @@
       for (const s of a.strokes || []) state.strokes.splice(Math.min(s.index, state.strokes.length), 0, s.stroke);
     }
     else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
+    else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.before); }
+    else if (a.type === 'multi-add') { const gone = new Set(a.items); state.strokes = state.strokes.filter(st => !gone.has(st)); }
+    else if (a.type === 'multi-del') { for (const it of a.items) state.strokes.splice(Math.min(it.index, state.strokes.length), 0, it.stroke); }
     redoStack.push(a);
     renderAll(); save();
   }
@@ -519,10 +611,14 @@
       state.strokes = state.strokes.filter(st => !gone.has(st));
     }
     else if (a.type === 'clear') { state.strokes = []; state.images = []; }
+    else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.after); }
+    else if (a.type === 'multi-add') state.strokes.push(...a.items);
+    else if (a.type === 'multi-del') { const gone = new Set(a.items.map(it => it.stroke)); state.strokes = state.strokes.filter(st => !gone.has(st)); }
     undoStack.push(a);
     renderAll(); save();
   }
   function clearBoard() {
+    commitText(); if (placing) endPlacing(true);
     if (!state.strokes.length && !state.images.length) { toast(t('alreadyEmpty')); return; }
     const action = { type: 'clear', strokes: state.strokes, images: state.images };
     pushAction(action);
@@ -535,6 +631,7 @@
   }
 
   // ---------- Input ----------
+  let textEdit = null; // the text box being typed in
   const pointers = new Map(); // id -> {x,y,type}
   let drawing = false;
   let current = null;
@@ -553,13 +650,22 @@
 
   function startStroke(e) {
     const w = toWorld(e.clientX, e.clientY);
-    const usePressure = state.settings.pressure && e.pointerType === 'pen' && e.pressure > 0;
+    const usePressure = state.settings.pressure && e.pointerType === 'pen' && e.pressure > 0 && !isHL();
     current = {
       c: isEraser() ? undefined : curColor(),
       w: curWidth(),
       e: isEraser() ? 1 : undefined,
+      h: isHL() ? 1 : undefined,
       p: [r1(w.x), r1(w.y)],
     };
+    // A see-through stroke can't be drawn piece by piece (overlaps would darken),
+    // so keep a copy of the ink and redraw the whole stroke over it each frame.
+    hlBase = null;
+    if (current.h) {
+      hlBase = document.createElement('canvas');
+      hlBase.width = inkCv.width; hlBase.height = inkCv.height;
+      hlBase.getContext('2d').drawImage(inkCv, 0, 0);
+    }
     if (usePressure) current.r = [r1(e.pressure)];
     drawing = true;
     drawPointerId = e.pointerId;
@@ -571,6 +677,20 @@
     ictx.save();
     drawStroke(ictx, current);
     ictx.restore();
+  }
+
+  let hlBase = null, hlRaf = 0;
+  function redrawHighlight() {
+    hlRaf = 0;
+    if (!drawing || !current || !hlBase) return;
+    ictx.setTransform(1, 0, 0, 1, 0, 0);
+    ictx.globalCompositeOperation = 'source-over';
+    ictx.globalAlpha = 1;
+    ictx.clearRect(0, 0, inkCv.width, inkCv.height);
+    ictx.drawImage(hlBase, 0, 0);
+    setInkTransform();
+    drawStroke(ictx, current);
+    ictx.globalCompositeOperation = 'source-over';
   }
 
   function extendStroke(e) {
@@ -587,14 +707,16 @@
       if (Math.hypot(w.x - lx, w.y - ly) < minDist) continue;
       p.push(r1(w.x), r1(w.y));
       if (current.r) current.r.push(r1(ev.pressure || 0.5));
-      drawSegment(ictx, current, p.length / 2 - 1, true);
+      if (!current.h) drawSegment(ictx, current, p.length / 2 - 1, true);
     }
     ictx.globalCompositeOperation = 'source-over';
+    if (current.h && !hlRaf) hlRaf = requestAnimationFrame(redrawHighlight);
   }
 
   function endStroke(cancel) {
     if (!drawing) return;
     disarmHold();
+    hlBase = null;
     drawing = false;
     drawPointerId = null;
     const st = current;
@@ -745,6 +867,240 @@
     return sum / pts.length;
   }
 
+
+  // ---------- Lasso select ----------
+  // Circle some ink to move, resize, copy or delete it as a group.
+  let lassoPath = null;
+  let textTap = null;
+  const lassoCv = document.createElement('canvas');
+  lassoCv.id = 'lasso';
+  document.getElementById('board').appendChild(lassoCv);
+  const sctx = lassoCv.getContext('2d');
+  function lassoStart(e) {
+    lassoPath = { id: e.pointerId, pts: [[e.clientX, e.clientY]] };
+    drawLassoPath();
+  }
+  function lassoMove(e) {
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of (events.length ? events : [e])) lassoPath.pts.push([ev.clientX, ev.clientY]);
+    drawLassoPath();
+  }
+  function drawLassoPath() {
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.clearRect(0, 0, lassoCv.width, lassoCv.height);
+    if (!lassoPath) return;
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pts = lassoPath.pts;
+    sctx.beginPath();
+    sctx.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts) sctx.lineTo(x, y);
+    sctx.closePath();
+    sctx.fillStyle = 'rgba(37,99,235,.08)';
+    sctx.fill();
+    sctx.setLineDash([6, 5]);
+    sctx.lineWidth = 1.6;
+    sctx.strokeStyle = '#2563eb';
+    sctx.stroke();
+    sctx.setLineDash([]);
+  }
+  function lassoCancel() { lassoPath = null; drawLassoPath(); }
+  function pointInPoly(x, y, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function lassoFinish() {
+    const pts = lassoPath.pts;
+    lassoCancel();
+    if (pts.length < 3) return;
+    const poly = pts.map(([x, y]) => { const w = toWorld(x, y); return [w.x, w.y]; });
+    const picked = [];
+    for (const st of state.strokes) {
+      if (st.T != null) {
+        const b = textBox(st);
+        if (pointInPoly(b.x + b.w / 2, b.y + b.h / 2, poly)) picked.push(st);
+        continue;
+      }
+      const n = st.p.length / 2;
+      let inside = 0;
+      for (let i = 0; i < st.p.length; i += 2) if (pointInPoly(st.p[i], st.p[i + 1], poly)) inside++;
+      if (n && inside / n >= 0.5) picked.push(st);
+    }
+    // eraser marks alone are not worth selecting
+    if (!picked.some(st => !st.e)) { toastShort(t('nothingSelected')); return; }
+    startSelection(picked);
+  }
+
+  function startSelection(items) {
+    if (placing) endPlacing(true);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const st of items) {
+      const b = itemBounds(st);
+      minX = Math.min(minX, b.minX); minY = Math.min(minY, b.minY);
+      maxX = Math.max(maxX, b.maxX); maxY = Math.max(maxY, b.maxY);
+    }
+    const pad = 8 / state.view.s;
+    const origin = { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+    const v = state.view;
+    const box = { x: origin.x * v.s + v.x, y: origin.y * v.s + v.y, w: origin.w * v.s, h: origin.h * v.s };
+    const layer = document.createElement('div');
+    layer.className = 'place-layer sel';
+    layer.innerHTML = `<div class="place-hint">${t('selHint')}</div>
+      <div class="place-box"><span class="place-handle" aria-hidden="true"></span></div>
+      <div class="place-bar"><div class="place-btns">
+        <button class="pill danger" data-act="delete">${t('deletePhoto')}</button>
+        <button class="pill" data-act="copy">${t('copy')}</button>
+        <button class="pill primary" data-act="done">${t('done')}</button>
+      </div></div>`;
+    const boxEl = layer.querySelector('.place-box');
+    const inkCanvas = document.createElement('canvas');
+    inkCanvas.className = 'place-ink';
+    boxEl.insertBefore(inkCanvas, boxEl.querySelector('.place-handle'));
+    document.body.appendChild(layer);
+    placing = { sel: true, aspect: origin.w / origin.h, box, origin, layer, boxEl, image: null, inkCanvas,
+      attached: new Set(items), inkOn: true, pointers: new Map(), gesture: null };
+    layoutPlaceBox();
+    renderAll();
+    const onTap = (sel, fn) => {
+      const btn = layer.querySelector(sel);
+      btn.addEventListener('click', fn);
+      btn.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') return; swallowNextClick(); fn(); });
+    };
+    onTap('[data-act="done"]', () => endPlacing(true));
+    onTap('[data-act="copy"]', copySelection);
+    onTap('[data-act="delete"]', deleteSelection);
+    layer.addEventListener('pointerdown', placeDown);
+    layer.addEventListener('pointermove', placeMove);
+    layer.addEventListener('pointerup', placeUp);
+    layer.addEventListener('pointercancel', placeUp);
+  }
+  function copySelection() {
+    const P = placing;
+    if (!P || !P.sel) return;
+    endPlacing(true);
+    const off = 24 / state.view.s;
+    const copies = state.strokes.filter(st => P.attached.has(st)).map(st => {
+      const c = JSON.parse(JSON.stringify(st));
+      c.p = c.p.map(v => r1(v + off));
+      return c;
+    });
+    state.strokes.push(...copies);
+    pushAction({ type: 'multi-add', items: copies });
+    save();
+    startSelection(copies);
+  }
+  function deleteSelection() {
+    const P = placing;
+    if (!P || !P.sel) return;
+    placing = null;
+    P.layer.remove();
+    const items = [];
+    state.strokes.forEach((st, i) => { if (P.attached.has(st)) items.push({ stroke: st, index: i }); });
+    state.strokes = state.strokes.filter(st => !P.attached.has(st));
+    const action = { type: 'multi-del', items };
+    pushAction(action);
+    renderAll(); save();
+    toast(t('deleted'), t('undo'), () => { if (undoStack[undoStack.length - 1] === action) undo(); });
+  }
+
+  // ---------- Text boxes ----------
+  function textAt(sx, sy) {
+    const w = toWorld(sx, sy), pad = 6 / state.view.s;
+    for (let i = state.strokes.length - 1; i >= 0; i--) {
+      const st = state.strokes[i];
+      if (st.T == null) continue;
+      const b = textBox(st);
+      if (w.x >= b.x - pad && w.x <= b.x + b.w + pad && w.y >= b.y - pad && w.y <= b.y + b.h + pad) return st;
+    }
+    return null;
+  }
+  function openTextEditor(existing, sx, sy) {
+    commitText();
+    closePopover();
+    let item = existing;
+    if (!item) {
+      const size = state.textSize;
+      const w = toWorld(sx, sy);
+      item = { T: '', c: state.textColor, w: size, p: [r1(w.x), r1(w.y - size * TEXT_LH / 2)] };
+    }
+    // the on-screen keyboard covers the lower part: move the board so the text sits near the top
+    // (and put it back afterwards)
+    const v = state.view;
+    const top = item.p[1] * v.s + v.y;
+    let restoreView = null;
+    if (top > H * 0.42) { restoreView = { ...v }; state.view = { ...v, y: v.y - (top - Math.max(70, H * 0.22)) }; }
+    const ta = document.createElement('textarea');
+    ta.className = 'text-edit';
+    ta.value = item.T;
+    ta.rows = 1;
+    ta.spellcheck = false;
+    ta.setAttribute('autocapitalize', 'off');
+    ta.setAttribute('aria-label', t('text'));
+    textEdit = { item, isNew: !existing, before: existing ? existing.T : null, ta, restoreView };
+    layoutTextEditor();
+    document.body.appendChild(ta);
+    renderAll();
+    ta.addEventListener('input', layoutTextEditor);
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') commitText(); });
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    layoutTextEditor();
+  }
+  function layoutTextEditor() {
+    if (!textEdit) return;
+    const { item, ta } = textEdit;
+    const v = state.view, fs = item.w * v.s;
+    ta.style.left = (item.p[0] * v.s + v.x) + 'px';
+    ta.style.top = (item.p[1] * v.s + v.y) + 'px';
+    ta.style.fontSize = fs + 'px';
+    ta.style.color = inkColor(item.c);
+    // grow with the text
+    measureCtx.font = fontFor(fs);
+    const lines = ta.value.split('\n');
+    let mw = 0;
+    for (const l of lines) mw = Math.max(mw, measureCtx.measureText(l).width);
+    ta.style.width = Math.min(W - 16, Math.max(fs * 2, mw + fs * 0.8)) + 'px';
+    ta.style.height = (lines.length * fs * TEXT_LH) + 'px';
+  }
+  function commitText() {
+    if (!textEdit) return;
+    const { item, isNew, before, ta, restoreView } = textEdit;
+    textEdit = null;
+    ta.remove();
+    window.scrollTo(0, 0);
+    if (restoreView) state.view = restoreView;
+    const text = ta.value.replace(/\s+$/, '');
+    if (isNew) {
+      if (text) {
+        item.T = text;
+        state.strokes.push(item);
+        pushAction({ type: 'add', stroke: item });
+      }
+    } else if (!text) {
+      const index = state.strokes.indexOf(item);
+      if (index >= 0) {
+        state.strokes.splice(index, 1);
+        pushAction({ type: 'multi-del', items: [{ stroke: item, index }] });
+      }
+    } else if (text !== before) {
+      item.T = text;
+      pushAction({ type: 'edit', changes: [{ stroke: item, before: { T: before }, after: { T: text } }] });
+    }
+    renderAll(); save();
+  }
+  // The mouse events a browser sends after a tap would take focus away from the new text box.
+  inkCv.addEventListener('mousedown', (e) => { if (textEdit) e.preventDefault(); });
+  // Touching anything else finishes the text (iOS doesn't always blur on taps).
+  document.addEventListener('pointerdown', (e) => {
+    if (!textEdit || e.target === textEdit.ta) return;
+    const onBoard = e.target === inkCv;
+    commitText();
+    if (onBoard) e.stopPropagation(); // this touch only closes the text box
+  }, true);
+
   // ---------- Laser pointer ----------
   // A glowing red trail in screen space that fades out; never saved.
   const laserTrails = [];
@@ -869,6 +1225,8 @@
     if (e.pointerType === 'touch' && touches >= 2) {
       cancelLongPress();
       if (laserActive && pointers.get(laserActive.id)?.type === 'touch') laserEnd();
+      if (lassoPath && pointers.get(lassoPath.id)?.type === 'touch') lassoCancel();
+      textTap = null;
       // second finger: switch from drawing to pinch if the stroke just started
       if (drawing && pointers.get(drawPointerId)?.type === 'touch') {
         const young = performance.now() - drawStartTime < 300 || current.p.length < 16;
@@ -883,8 +1241,18 @@
       return;
     }
 
-    if (drawing || laserActive) return; // already drawing with another pointer
+    if (drawing || laserActive || lassoPath) return; // already drawing with another pointer
 
+    if (isText()) {
+      // tap: new text box (or edit the one tapped); drag: move the board
+      textTap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      singlePanStart({ x: e.clientX, y: e.clientY });
+      return;
+    }
+    if (isLasso()) {
+      if (canDrawWith(e)) lassoStart(e); else singlePanStart({ x: e.clientX, y: e.clientY });
+      return;
+    }
     if (isLaser()) {
       if (canDrawWith(e)) laserStart(e); else singlePanStart({ x: e.clientX, y: e.clientY });
       return;
@@ -903,6 +1271,8 @@
     if (longPress && longPress.pointerId === e.pointerId && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 8) cancelLongPress();
     if (drawing && e.pointerId === drawPointerId) { extendStroke(e); return; }
     if (laserActive && e.pointerId === laserActive.id) { laserMove(e); return; }
+    if (lassoPath && e.pointerId === lassoPath.id) { lassoMove(e); return; }
+    if (textTap && e.pointerId === textTap.id && Math.hypot(e.clientX - textTap.x, e.clientY - textTap.y) > 8) textTap = null;
     if (pinch && pinch.ids.includes(e.pointerId)) { pinchMove(); return; }
     if (panMouse && p) singlePanMove(p);
   });
@@ -915,6 +1285,11 @@
       endStroke(e.type === 'pointercancel' && current && current.p.length < 4);
     }
     if (laserActive && e.pointerId === laserActive.id) laserEnd();
+    if (lassoPath && e.pointerId === lassoPath.id) { if (e.type === 'pointerup') lassoFinish(); else lassoCancel(); }
+    if (textTap && e.pointerId === textTap.id) {
+      const tap = textTap; textTap = null;
+      if (e.type === 'pointerup') { panMouse = null; openTextEditor(textAt(tap.x, tap.y), tap.x, tap.y); }
+    }
     if (pinch && pinch.ids.includes(e.pointerId)) {
       const quick = performance.now() - pinch.t < 260 && pinch.moved < 12;
       if (quick && tapCandidate && state.settings.twoFingerUndo) {
@@ -974,7 +1349,7 @@
 
   // Keyboard
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -986,6 +1361,9 @@
     if (e.key.toLowerCase() === 'p') togglePenOnly();
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
     if (e.key.toLowerCase() === 'l') selectTool(LASER);
+    if (e.key.toLowerCase() === 'm') selectTool(HL);
+    if (e.key.toLowerCase() === 's') selectTool(LASSO);
+    if (e.key.toLowerCase() === 't') selectTool(TEXT);
     if (e.key.toLowerCase() === 'h') setTrayHidden(!document.body.classList.contains('tray-hidden'));
     if (e.key === '[') setWidth(curWidth() / 1.25);
     if (e.key === ']') setWidth(curWidth() * 1.25);
@@ -1044,6 +1422,33 @@
     </svg>`;
   }
 
+  function highlighterSVG(color, active) {
+    const dark = shade(color, -0.25);
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      ${active ? `<path d="M11 34 L11 18 L23 10 L23 34 Z" fill="${dark}"/>`
+      : `<rect x="7" y="16" width="20" height="18" rx="3" fill="${color}"/>`}
+      <rect x="3" y="30" width="28" height="72" rx="5" fill="${color}"/>
+      <rect x="3" y="30" width="28" height="9" rx="4" fill="${dark}" opacity=".55"/>
+      <rect x="3" y="58" width="28" height="4" fill="#fff" opacity=".45"/>
+    </svg>`;
+  }
+  function lassoSVG(active) {
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      ${active ? '<ellipse cx="17" cy="12" rx="13" ry="8" fill="rgba(37,99,235,.12)" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="3.5 3"/>' : ''}
+      <rect x="4" y="26" width="26" height="76" rx="7" fill="#5856d6"/>
+      <ellipse cx="17" cy="45" rx="8" ry="6" fill="none" stroke="#fff" stroke-width="1.8" stroke-dasharray="3 2.4"/>
+      <path d="M13 50 q-2 5 2 8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  }
+  function textSVG(active, color) {
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      ${active ? `<rect x="15.5" y="4" width="3" height="18" rx="1.5" fill="${color}"/>` : ''}
+      <rect x="4" y="26" width="26" height="76" rx="7" fill="#3a3a3c"/>
+      <path d="M10 38 H24 M17 38 V55" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <rect x="9" y="62" width="16" height="3.5" rx="1.75" fill="${color}"/>
+    </svg>`;
+  }
+
   function renderTray() {
     markersEl.innerHTML = '';
     for (const id of state.toolbar.tools) {
@@ -1052,8 +1457,24 @@
       const active = state.tool === i;
       const b = document.createElement('button');
       b.className = 'marker' + (id === 'laser' ? ' laser' : '') + (active ? ' active' : '');
+      b.dataset.tool = i;
       b.setAttribute('aria-pressed', active);
-      if (id === 'eraser') {
+      if (id === 'hl') {
+        b.setAttribute('aria-label', t('highlighter'));
+        b.title = t('highlighter');
+        b.innerHTML = highlighterSVG(state.hlColor, active);
+        attachMarkerHandlers(b, HL);
+      } else if (id === 'text') {
+        b.setAttribute('aria-label', t('text'));
+        b.title = t('text');
+        b.innerHTML = textSVG(active, inkColor(state.textColor));
+        attachMarkerHandlers(b, TEXT);
+      } else if (id === 'lasso') {
+        b.setAttribute('aria-label', t('lasso'));
+        b.title = t('lasso');
+        b.innerHTML = lassoSVG(active);
+        b.addEventListener('click', () => { if (!isLasso()) selectTool(LASSO); else closePopover(); });
+      } else if (id === 'eraser') {
         b.setAttribute('aria-label', t('eraser'));
         b.innerHTML = eraserSVG(active);
         b.addEventListener('click', () => {
@@ -1080,9 +1501,25 @@
       actions.appendChild(el);
     }
     actions.appendChild($('#btn-more'));
-    inkCv.style.cursor = isLaser() ? 'default' : '';
+    inkCv.style.cursor = isLaser() || isLasso() ? 'default' : isText() ? 'text' : '';
     renderSizes();
+    fitTray();
     renderPenOnly();
+  }
+
+  // Squeeze the toolbar a little at a time when everything doesn't fit.
+  function fitTray() {
+    const tray = $('#tray');
+    tray.classList.remove('fit1', 'fit2', 'fit3');
+    for (const level of ['fit1', 'fit2', 'fit3']) {
+      const actions = tray.querySelector('.actions');
+      const btns = [...actions.children].filter(b => !b.hidden);
+      const cs = getComputedStyle(tray), as = getComputedStyle(actions);
+      const need = markersEl.scrollWidth + btns.reduce((a, b) => a + b.offsetWidth, 0) + parseFloat(as.paddingLeft) + parseFloat(cs.columnGap || 0);
+      const avail = tray.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (need <= avail) return;
+      tray.classList.add(level);
+    }
   }
 
   function renderPenOnly() {
@@ -1117,6 +1554,8 @@
   }
 
   function selectTool(i, keepPopover) {
+    commitText();
+    if (placing && placing.sel) endPlacing(true);
     state.tool = i;
     sizePreview.hidden = true;
     if (!keepPopover) closePopover();
@@ -1134,7 +1573,7 @@
   sizePreview.innerHTML = '<span></span>';
   document.body.appendChild(sizePreview);
 
-  const sizeRange = () => isEraser() ? ERASER_RANGE : PEN_RANGE;
+  const sizeRange = () => isEraser() ? ERASER_RANGE : isHL() ? HL_RANGE : isText() ? TEXT_RANGE : PEN_RANGE;
   const widthToT = (w) => { const [a, b] = sizeRange(); return clamp(Math.log(w / a) / Math.log(b / a), 0, 1); };
   const tToWidth = (t) => { const [a, b] = sizeRange(); return a * Math.pow(b / a, t); };
   const sizeSliderHTML = () => `<div class="pop-size"><div class="size-slider" role="slider" tabindex="0" aria-label="${t('penSizes')}">
@@ -1161,7 +1600,7 @@
   }
   function setWidth(w) {
     const [a, b] = sizeRange();
-    state[isEraser() ? 'eraserWidth' : 'penWidth'] = Math.round(clamp(w, a, b) * 10) / 10;
+    state[widthKey()] = Math.round(clamp(w, a, b) * 10) / 10;
     renderSizes(); save();
   }
 
@@ -1171,7 +1610,11 @@
     const d = clamp(curWidth() * state.view.s, 2, 160);
     const dot = sizePreview.firstChild;
     dot.style.width = dot.style.height = d + 'px';
-    dot.style.background = er ? 'transparent' : inkColor(curColor());
+    dot.style.opacity = isHL() ? HL_ALPHA + 0.2 : 1;
+    dot.textContent = isText() ? 'Aa' : '';
+    dot.className = isText() ? 'size-text' : '';
+    if (isText()) { dot.style.fontSize = d + 'px'; dot.style.width = dot.style.height = 'auto'; dot.style.color = inkColor(curColor()); }
+    dot.style.background = er || isText() ? 'transparent' : inkColor(curColor());
     dot.style.border = er ? '2px dashed #8e8e93' : '';
     sizePreview.style.background = boardDef().bg;
     const thumb = el.querySelector('.sz-thumb').getBoundingClientRect();
@@ -1215,7 +1658,7 @@
   }
 
   function openEraserPanel() {
-    openPopover('eraser', `<div class="pop-title">${t('eraser')}</div>` + sizeSliderHTML(), markersEl.children[ERASER], { cls: 'eraser-pop' });
+    openPopover('eraser', `<div class="pop-title">${t('eraser')}</div>` + sizeSliderHTML(), trayItem(ERASER), { cls: 'eraser-pop' });
     bindSizeSlider();
   }
 
@@ -1265,25 +1708,28 @@
     if (backdrop) { backdrop.remove(); backdrop = null; }
   }
 
+  const trayItem = (i) => markersEl.querySelector(`[data-tool="${i}"]`) || markersEl;
   function openColorPicker(i) {
-    const cur = state.markers[i].toLowerCase();
-    const inPalette = PALETTE.includes(cur);
-    let html = '<div class="swatches">';
-    for (const c of PALETTE) {
+    const palette = i === HL ? HL_PALETTE : PALETTE;
+    const cur = toolColor(i).toLowerCase();
+    const inPalette = palette.includes(cur);
+    let html = i === HL || i === TEXT ? `<div class="pop-title">${t(i === HL ? 'highlighter' : 'text')}</div>` : '';
+    html += '<div class="swatches">';
+    for (const c of palette) {
       html += `<button class="swatch${c === cur ? ' selected' : ''}" style="background:${c}" data-c="${c}" aria-label="${c}"></button>`;
     }
     html += `<label class="swatch custom${inPalette ? '' : ' selected'}" title="${t('customColor')}" aria-label="${t('customColor')}"><input type="color" value="${cur.length === 7 ? cur : '#000000'}"></label>`;
     html += '</div>';
     html += sizeSliderHTML();
-    const anchor = markersEl.children[i];
+    const anchor = trayItem(i);
     openPopover('color', html, anchor);
     popover.dataset.marker = i;
     bindSizeSlider();
     // picking a color keeps the panel open so the size can be adjusted right after
     const pick = (c) => {
-      state.markers[i] = c;
+      setToolColor(i, c);
       renderTray(); save();
-      popover.querySelectorAll('.swatch').forEach(s => s.classList.toggle('selected', s.dataset.c === c || (s.classList.contains('custom') && !PALETTE.includes(c))));
+      popover.querySelectorAll('.swatch').forEach(s => s.classList.toggle('selected', s.dataset.c === c || (s.classList.contains('custom') && !palette.includes(c))));
       renderSizes();
     };
     popover.querySelectorAll('.swatch[data-c]').forEach(s => s.addEventListener('click', () => pick(s.dataset.c)));
@@ -1438,11 +1884,14 @@
   }
 
   // ---------- Toolbar editor (Settings → Toolbar) ----------
-  const toolLabel = (id) => id === 'eraser' ? t('eraser') : id === 'laser' ? t('laser') : isPenId(id) ? t('pen') + ' ' + (+id.slice(1) + 1)
+  const toolLabel = (id) => id === 'eraser' ? t('eraser') : id === 'laser' ? t('laser') : id === 'hl' ? t('highlighter') : id === 'lasso' ? t('lasso') : id === 'text' ? t('text') : isPenId(id) ? t('pen') + ' ' + (+id.slice(1) + 1)
     : t({ penonly: 'penOnly', photo: 'insertPhoto', save: 'savePhoto', clear: 'clearBoard' }[id]);
   function toolIcon(id) {
     if (id === 'eraser') return eraserSVG(false);
     if (id === 'laser') return laserSVG(false);
+    if (id === 'hl') return highlighterSVG(state.hlColor, false);
+    if (id === 'lasso') return lassoSVG(false);
+    if (id === 'text') return textSVG(false, inkColor(state.textColor));
     if (isPenId(id)) return markerSVG(inkColor(state.markers[+id.slice(1)]), false);
     return $('#btn-' + id).innerHTML;
   }
@@ -1540,14 +1989,9 @@
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const st of state.strokes) {
       if (st.e) continue;
-      const pad = st.w;
-      for (let i = 0; i < st.p.length; i += 2) {
-        const x = st.p[i], y = st.p[i + 1];
-        if (x - pad < minX) minX = x - pad;
-        if (y - pad < minY) minY = y - pad;
-        if (x + pad > maxX) maxX = x + pad;
-        if (y + pad > maxY) maxY = y + pad;
-      }
+      const b = itemBounds(st), pad = st.T != null ? 4 : st.w / 2;
+      minX = Math.min(minX, b.minX - pad); minY = Math.min(minY, b.minY - pad);
+      maxX = Math.max(maxX, b.maxX + pad); maxY = Math.max(maxY, b.maxY + pad);
     }
     for (const im of state.images) {
       minX = Math.min(minX, im.x); minY = Math.min(minY, im.y);
@@ -1896,15 +2340,17 @@
   function drawPlaceInk() {
     const P = placing;
     const cv = P.inkCanvas;
-    if (!P.image || !P.inkOn || !P.attached.size) { cv.hidden = true; return; }
+    const o = P.image || P.origin;
+    if (!o || !P.inkOn || !P.attached.size) { cv.hidden = true; return; }
     cv.hidden = false;
     cv.width = Math.max(1, Math.round(P.box.w * dpr));
     cv.height = Math.max(1, Math.round(P.box.h * dpr));
     const ctx = cv.getContext('2d');
-    const k = P.box.w / P.image.w; // screen px per board unit
-    ctx.setTransform(dpr * k, 0, 0, dpr * k, -P.image.x * k * dpr, -P.image.y * k * dpr);
+    const k = P.box.w / o.w; // screen px per board unit
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, -o.x * k * dpr, -o.y * k * dpr);
     for (const st of state.strokes) if (P.attached.has(st)) drawStroke(ctx, st);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
   function placeGestureStart() {
     const P = placing;
@@ -1919,6 +2365,8 @@
   }
   function placeDown(e) {
     if (e.target.closest('.place-bar')) return;
+    // a selection ends when you touch outside it
+    if (placing.sel && !e.target.closest('.place-box') && !placing.pointers.size) { e.preventDefault(); endPlacing(true); return; }
     e.preventDefault();
     placing.layer.setPointerCapture(e.pointerId);
     placing.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, handle: !!e.target.closest('.place-handle') });
@@ -1959,6 +2407,24 @@
     placing = null;
     P.layer.remove();
     const v = state.view;
+    if (P.sel) {
+      // moved / resized selection: transform its ink
+      const o = P.origin;
+      const nx = (P.box.x - v.x) / v.s, ny = (P.box.y - v.y) / v.s, f = (P.box.w / v.s) / o.w;
+      if (keep && (Math.abs(nx - o.x) > 0.05 || Math.abs(ny - o.y) > 0.05 || Math.abs(f - 1) > 0.001)) {
+        const changes = [];
+        for (const st of P.attached) {
+          const p = st.p.map((val, i) => i % 2 === 0 ? r1(nx + (val - o.x) * f) : r1(ny + (val - o.y) * f));
+          const ch = { stroke: st, before: { p: st.p, w: st.w }, after: { p, w: r1(st.w * f) } };
+          Object.assign(st, ch.after);
+          changes.push(ch);
+        }
+        pushAction({ type: 'edit', changes });
+        save();
+      }
+      renderAll();
+      return;
+    }
     const rect = { x: r1((P.box.x - v.x) / v.s), y: r1((P.box.y - v.y) / v.s), w: r1(P.box.w / v.s), h: r1(P.box.h / v.s) };
     if (P.image) {
       // editing a placed photo: Cancel leaves it as it was
@@ -2065,7 +2531,8 @@
 
   function switchBoard(id) {
     if (id === state.current || !state.boards.some(b => b.id === id)) return;
-    if (placing) endPlacing(false);
+    commitText();
+    if (placing) endPlacing(placing.sel);
     saveNow(); storeThumb();
     state.current = id;
     applyBoardData(readBoardData(id));
@@ -2197,6 +2664,7 @@
   applyTheme();
   renderTray();
   resize();
+  window.addEventListener('resize', () => fitTray());
   window.addEventListener('resize', resize);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -2218,5 +2686,5 @@
   }
 
   // expose for debugging/tests
-  window.__wb = { state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k), switchBoard, createBoard, deleteBoard };
+  window.__wb = { placingInfo: () => placing ? placing.attached.size : 0, state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k), switchBoard, createBoard, deleteBoard };
 })();
