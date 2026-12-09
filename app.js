@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.15.0';
+  const VERSION = '1.16.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -258,9 +258,10 @@
       const id = newBoardId();
       state.boards = [{ id, name: t('boardWord') + ' 1', updated: Date.now() }];
       state.current = id;
+      boardReady = true; // the legacy content is already in memory
     } else {
       if (!state.boards.some(b => b.id === state.current)) state.current = state.boards[0].id;
-      applyBoardData(readBoardData(state.current));
+      // the board's content is read from IndexedDB right after (see init)
     }
   }
 
@@ -269,8 +270,57 @@
   const boardKey_ = (id) => STORE_KEY + '.board.' + id;
   const thumbKey = (id) => STORE_KEY + '.thumb.' + id;
   function newBoardId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  function readBoardData(id) {
-    try { return JSON.parse(localStorage.getItem(boardKey_(id)) || 'null'); } catch (e) { return null; }
+  // Board content lives in IndexedDB (no 5 MB limit, shared by all boards). Point
+  // lists are stored as Float32Arrays: copying those is much cheaper than JSON.
+  const packCache = new WeakMap(); // point array -> Float32Array
+  const pack = (arr) => {
+    let f = packCache.get(arr);
+    if (!f) { f = Float32Array.from(arr); packCache.set(arr, f); }
+    return f;
+  };
+  const unpack = (v) => (v instanceof Float32Array || ArrayBuffer.isView(v)) ? Array.from(v, x => Math.round(x * 100) / 100) : v;
+  function packBoard(board) {
+    return { ...board, strokes: board.strokes.map(st => {
+      const o = { ...st, p: pack(st.p) };
+      if (st.r) o.r = pack(st.r);
+      return o;
+    }) };
+  }
+  function unpackBoard(d) {
+    if (!d || !Array.isArray(d.strokes)) return d;
+    for (const st of d.strokes) {
+      const f = st.p;
+      st.p = unpack(f);
+      if (ArrayBuffer.isView(f)) packCache.set(st.p, f); // nothing to re-pack until it changes
+      if (st.r) { const fr = st.r; st.r = unpack(fr); if (ArrayBuffer.isView(fr)) packCache.set(st.r, fr); }
+    }
+    return d;
+  }
+  const boardDB = { // defined lazily: kvStore lives further down
+    put: (k, v) => kvStore('boards').put(k, v), get: (k) => kvStore('boards').get(k), del: (k) => kvStore('boards').del(k),
+  };
+  let boardReady = false; // don't save over a board that hasn't been read yet
+  async function readBoardData(id) {
+    try {
+      const d = await boardDB.get(id);
+      if (d) return unpackBoard(d);
+    } catch (e) { /* fall back to the old storage */ }
+    // boards from versions before 1.16 are in localStorage: move them over
+    try {
+      const raw = localStorage.getItem(boardKey_(id));
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      boardDB.put(id, packBoard(d)).then(() => localStorage.removeItem(boardKey_(id))).catch(() => {});
+      return d;
+    } catch (e) { return null; }
+  }
+  async function loadBoard(id) {
+    boardReady = false;
+    const d = await readBoardData(id);
+    if (state.current !== id) return false; // switched again meanwhile
+    applyBoardData(d);
+    boardReady = true;
+    return true;
   }
   function applyBoardData(d) {
     d = d || {};
@@ -285,20 +335,19 @@
   let saveTimer = 0;
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveNow, 300);
+    saveTimer = setTimeout(saveNow, 400);
   }
   function saveNow() {
     clearTimeout(saveTimer);
-    try {
-      const main = {}, board = {};
-      for (const k of Object.keys(state)) (BOARD_FIELDS.includes(k) ? board : main)[k] = state[k];
-      const meta = currentBoardMeta();
-      if (meta) meta.updated = Date.now();
-      localStorage.setItem(STORE_KEY, JSON.stringify(main));
-      localStorage.setItem(boardKey_(state.current), JSON.stringify(board));
-    } catch (e) {
-      toast(t('storageFull'));
-    }
+    const main = {}, board = {};
+    for (const k of Object.keys(state)) (BOARD_FIELDS.includes(k) ? board : main)[k] = state[k];
+    if (boardReady) { const meta = currentBoardMeta(); if (meta) meta.updated = Date.now(); }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(main)); } catch (e) { toast(t('storageFull')); }
+    if (!boardReady) return Promise.resolve();
+    return boardDB.put(state.current, packBoard(board)).catch(() => {
+      // no IndexedDB: try the old way
+      try { localStorage.setItem(boardKey_(state.current), JSON.stringify(board)); } catch (e) { toast(t('storageFull')); }
+    });
   }
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -503,6 +552,15 @@
       at += line.length + 1;
     });
   }
+  // Bounds are cached; a stroke's point list is replaced (never edited) when it moves.
+  const boundsCache = new WeakMap();
+  function cachedBounds(st) {
+    const c = boundsCache.get(st);
+    if (c && c.p === st.p && c.w === st.w && c.T === st.T && c.cs === st.cs) return c.b;
+    const b = itemBounds(st);
+    boundsCache.set(st, { p: st.p, w: st.w, T: st.T, cs: st.cs, b });
+    return b;
+  }
   // world-space bounding box of any stroke or text
   function itemBounds(st) {
     if (st.T != null) { const b = textBox(st); return { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }; }
@@ -591,14 +649,44 @@
     ctx.stroke();
   }
 
-  function renderInk(ctx, view, strokes, scaleFactor) {
+  // Draw only what can show in the canvas (or in the given world rectangle).
+  function renderInk(ctx, view, strokes, scaleFactor, region) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.setTransform(scaleFactor * view.s, 0, 0, scaleFactor * view.s, scaleFactor * view.x, scaleFactor * view.y);
-    for (const st of strokes) drawStroke(ctx, st);
+    drawVisible(ctx, strokes, region || viewRect(ctx, view, scaleFactor));
+  }
+  function viewRect(ctx, view, sf) {
+    const x0 = -view.x / view.s, y0 = -view.y / view.s;
+    return { minX: x0, minY: y0, maxX: x0 + ctx.canvas.width / (sf * view.s), maxY: y0 + ctx.canvas.height / (sf * view.s) };
+  }
+  function drawVisible(ctx, strokes, r) {
+    const pad = 2;
+    for (const st of strokes) {
+      const b = cachedBounds(st);
+      if (b.maxX < r.minX - pad || b.minX > r.maxX + pad || b.maxY < r.minY - pad || b.minY > r.maxY + pad) continue;
+      drawStroke(ctx, st);
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+  }
+  // Redraw just one area of the ink layer (e.g. where a stroke was just added).
+  function renderInkRegion(b) {
+    if (placing || textEdit || snapView) { renderAll(); return; }
+    const v = state.view;
+    const x0 = Math.max(0, Math.floor((b.minX * v.s + v.x) * dpr) - 2), y0 = Math.max(0, Math.floor((b.minY * v.s + v.y) * dpr) - 2);
+    const x1 = Math.min(inkCv.width, Math.ceil((b.maxX * v.s + v.x) * dpr) + 2), y1 = Math.min(inkCv.height, Math.ceil((b.maxY * v.s + v.y) * dpr) + 2);
+    if (x1 <= x0 || y1 <= y0) return;
+    ictx.save();
+    ictx.setTransform(1, 0, 0, 1, 0, 0);
+    ictx.globalCompositeOperation = 'source-over';
+    ictx.beginPath(); ictx.rect(x0, y0, x1 - x0, y1 - y0); ictx.clip();
+    ictx.clearRect(x0, y0, x1 - x0, y1 - y0);
+    setInkTransform();
+    const r = { minX: (x0 / dpr - v.x) / v.s, minY: (y0 / dpr - v.y) / v.s, maxX: (x1 / dpr - v.x) / v.s, maxY: (y1 / dpr - v.y) / v.s };
+    drawVisible(ictx, state.strokes, r);
+    ictx.restore();
   }
 
   function renderAll() {
@@ -609,6 +697,34 @@
     const typing = textEdit ? textEdit.item : null;
     renderInk(ictx, state.view, moving || typing ? state.strokes.filter(st => st !== typing && !(moving && moving.has(st))) : state.strokes, dpr);
     if (drawing && current) drawStroke(ictx, current);
+    updateZoomBadge();
+    renderedView = { ...state.view };
+    if (snapView) { snapView = null; paperCv.style.transform = inkCv.style.transform = ''; }
+    boardEl.style.background = boardDef().bg;
+  }
+  // While pinching / panning, just move the canvases (the GPU does that for
+  // free) and redraw everything properly once the fingers rest.
+  const boardEl = document.getElementById('board');
+  let renderedView = null, snapView = null, viewRaf = 0, settleTimer = 0;
+  function scheduleViewRender() {
+    settleSoon();
+    if (viewRaf) return;
+    viewRaf = requestAnimationFrame(() => { viewRaf = 0; renderMoving(); });
+  }
+  function settleSoon() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      if (pinch || panMouse) { settleSoon(); return; } // still moving
+      if (viewRaf) { cancelAnimationFrame(viewRaf); viewRaf = 0; }
+      renderAll();
+    }, 120);
+  }
+  function renderMoving() {
+    if (drawing || placing || textEdit || !renderedView) { renderAll(); return; }
+    if (!snapView) snapView = renderedView;
+    const v = state.view, k = v.s / snapView.s;
+    const tf = `translate(${v.x - snapView.x * k}px, ${v.y - snapView.y * k}px) scale(${k})`;
+    paperCv.style.transform = inkCv.style.transform = tf;
     updateZoomBadge();
   }
   let rafPending = false;
@@ -700,6 +816,7 @@
   }
 
   function startStroke(e) {
+    if (snapView) { clearTimeout(settleTimer); renderAll(); }
     const w = toWorld(e.clientX, e.clientY);
     const usePressure = state.settings.pressure && e.pointerType === 'pen' && e.pressure > 0 && !isHL();
     current = {
@@ -775,8 +892,8 @@
     if (cancel) { renderAll(); return; }
     state.strokes.push(st);
     pushAction({ type: 'add', stroke: st });
-    // re-render to finish the tail and ensure consistent smoothing
-    renderAll();
+    // redraw the stroke's area to finish the tail with the final smoothing
+    renderInkRegion(cachedBounds(st));
     save();
   }
 
@@ -967,18 +1084,28 @@
     const pts = lassoPath.pts;
     lassoCancel();
     if (pts.length < 3) return;
-    const poly = pts.map(([x, y]) => { const w = toWorld(x, y); return [w.x, w.y]; });
+    // simplify the loop and test only strokes whose box overlaps it, on a sample of points
+    const poly = [];
+    for (const [x, y] of pts) {
+      const w = toWorld(x, y), last = poly[poly.length - 1];
+      if (!last || Math.hypot(w.x - last[0], w.y - last[1]) * state.view.s > 4) poly.push([w.x, w.y]);
+    }
+    if (poly.length < 3) return;
+    const pb = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const [x, y] of poly) { pb.minX = Math.min(pb.minX, x); pb.maxX = Math.max(pb.maxX, x); pb.minY = Math.min(pb.minY, y); pb.maxY = Math.max(pb.maxY, y); }
     const picked = [];
     for (const st of state.strokes) {
+      const b = cachedBounds(st);
+      if (b.maxX < pb.minX || b.minX > pb.maxX || b.maxY < pb.minY || b.minY > pb.maxY) continue;
       if (st.T != null) {
-        const b = textBox(st);
-        if (pointInPoly(b.x + b.w / 2, b.y + b.h / 2, poly)) picked.push(st);
+        if (pointInPoly((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, poly)) picked.push(st);
         continue;
       }
       const n = st.p.length / 2;
-      let inside = 0;
-      for (let i = 0; i < st.p.length; i += 2) if (pointInPoly(st.p[i], st.p[i + 1], poly)) inside++;
-      if (n && inside / n >= 0.5) picked.push(st);
+      const step = Math.max(1, Math.floor(n / 24)); // ~24 samples are plenty to decide
+      let inside = 0, tested = 0;
+      for (let i = 0; i < n; i += step) { tested++; if (pointInPoly(st.p[i * 2], st.p[i * 2 + 1], poly)) inside++; }
+      if (tested && inside / tested >= 0.5) picked.push(st);
     }
     // eraser marks alone are not worth selecting
     if (!picked.some(st => !st.e)) { toastShort(t('nothingSelected')); return; }
@@ -1362,14 +1489,14 @@
     const wx = (pinch.cx - v0.x) / v0.s, wy = (pinch.cy - v0.y) / v0.s;
     state.view = { s, x: cx - wx * s, y: cy - wy * s };
     pinch.moved = Math.max(pinch.moved, Math.hypot(cx - pinch.cx, cy - pinch.cy), Math.abs(d - pinch.d));
-    scheduleRender();
+    scheduleViewRender();
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function singlePanStart(p) { panMouse = { x: p.x, y: p.y, view: { ...state.view } }; }
   function singlePanMove(p) {
     state.view = { ...panMouse.view, x: panMouse.view.x + (p.x - panMouse.x), y: panMouse.view.y + (p.y - panMouse.y) };
-    scheduleRender();
+    scheduleViewRender();
   }
 
   // Touch and hold a photo to adjust or delete it.
@@ -1423,6 +1550,7 @@
   }
 
   inkCv.addEventListener('pointerdown', (e) => {
+    if (!boardReady) return; // still reading the board
     closePopover();
     dropStalePointers(e);
     try { inkCv.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
@@ -1532,7 +1660,7 @@
     } else {
       state.view = { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY };
     }
-    scheduleRender(); save();
+    scheduleViewRender(); save();
   }, { passive: false });
 
   // iOS Safari ignores user-scalable=no; stop double-tap zoom on the tray and popovers
@@ -2348,17 +2476,19 @@
 
   // ---------- Photos ----------
   // Tiny IndexedDB key/value store for photo blobs (too big for localStorage).
-  const idb = (() => {
-    let dbp = null;
-    const open = () => dbp || (dbp = new Promise((res, rej) => {
-      const r = indexedDB.open('whiteboard', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('images');
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-    }));
-    const run = (mode, fn) => open().then(db => new Promise((res, rej) => {
-      const tx = db.transaction('images', mode);
-      const req = fn(tx.objectStore('images'));
+  let dbPromise = null;
+  const openDB = () => dbPromise || (dbPromise = new Promise((res, rej) => {
+    const r = indexedDB.open('whiteboard', 2);
+    r.onupgradeneeded = () => {
+      for (const name of ['images', 'boards']) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  function kvStore(name) {
+    const run = (mode, fn) => openDB().then(db => new Promise((res, rej) => {
+      const tx = db.transaction(name, mode);
+      const req = fn(tx.objectStore(name));
       tx.oncomplete = () => res(req && req.result);
       tx.onerror = tx.onabort = () => rej(tx.error);
     }));
@@ -2368,7 +2498,8 @@
       del: (k) => run('readwrite', st => st.delete(k)),
       keys: () => run('readonly', st => st.getAllKeys()),
     };
-  })();
+  }
+  const idb = kvStore('images');
 
   const photoCache = new Map(); // id -> HTMLImageElement (once loaded)
   const newImageId = () => 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -2407,7 +2538,7 @@
   async function gcPhotos() {
     const used = new Set();
     for (const b of state.boards) {
-      const imgs = b.id === state.current ? state.images : ((readBoardData(b.id) || {}).images || []);
+      const imgs = b.id === state.current ? state.images : (((await readBoardData(b.id)) || {}).images || []);
       for (const im of imgs) used.add(im.id);
     }
     try { for (const k of await idb.keys()) if (!used.has(k)) idb.del(k); } catch (e) { /* ignore */ }
@@ -2713,24 +2844,18 @@
   // ---------- Board list ----------
   // Small picture of the current board for the list.
   function makeThumb() {
+    // a small copy of what is on screen: no need to redraw the whole board
     const TW = 120, TH = 90, sf = 2;
     const c = document.createElement('canvas');
     c.width = TW * sf; c.height = TH * sf;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = boardDef().bg;
-    ctx.fillRect(0, 0, c.width, c.height);
-    const b = contentBounds();
-    if (b) {
-      const pad = 8;
-      const s = Math.min((TW - pad * 2) / Math.max(1, b.maxX - b.minX), (TH - pad * 2) / Math.max(1, b.maxY - b.minY), 1);
-      const view = { s, x: (TW - (b.maxX - b.minX) * s) / 2 - b.minX * s, y: (TH - (b.maxY - b.minY) * s) / 2 - b.minY * s };
-      drawPhotos(ctx, view, state.images, sf);
-      const ink = document.createElement('canvas');
-      ink.width = c.width; ink.height = c.height;
-      renderInk(ink.getContext('2d'), view, state.strokes, sf);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(ink, 0, 0);
-    }
+    // crop the screen to the thumbnail's shape, around the middle
+    let sw = paperCv.width, sh = sw * TH / TW;
+    if (sh > paperCv.height) { sh = paperCv.height; sw = sh * TW / TH; }
+    const sx = (paperCv.width - sw) / 2, sy = Math.max(0, (paperCv.height - sh) / 2 - paperCv.height * 0.08);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(paperCv, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    ctx.drawImage(inkCv, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.7);
   }
   function storeThumb() {
@@ -2742,11 +2867,7 @@
     commitText();
     if (placing) endPlacing(placing.sel);
     saveNow(); storeThumb();
-    state.current = id;
-    applyBoardData(readBoardData(id));
-    undoStack = []; redoStack = [];
-    restorePhotos();
-    applyTheme(); renderTray(); renderAll(); saveNow();
+    return switchTo(id);
   }
   function createBoard() {
     saveNow(); storeThumb();
@@ -2756,15 +2877,20 @@
     const id = newBoardId();
     // a new board starts with the same paper and colors as the current one
     const data = { strokes: [], images: [], view: { x: 0, y: 0, s: 1 }, paper: state.paper, board: state.board, darkBoard: state.darkBoard };
-    localStorage.setItem(boardKey_(id), JSON.stringify(data));
     state.boards.push({ id, name: t('boardWord') + ' ' + n, updated: Date.now() });
-    switchTo(id);
+    // show the empty board straight away; it is written on the next save
+    state.current = id;
+    applyBoardData(data);
+    boardReady = true;
+    undoStack = []; redoStack = [];
+    restorePhotos();
+    applyTheme(); renderTray(); renderAll(); saveNow();
   }
   // switch without saving the board we are leaving (used after it was saved or deleted)
-  function switchTo(id) {
+  async function switchTo(id) {
     state.current = id;
-    applyBoardData(readBoardData(id));
     undoStack = []; redoStack = [];
+    if (!(await loadBoard(id))) return;
     restorePhotos();
     applyTheme(); renderTray(); renderAll(); saveNow();
   }
@@ -2775,6 +2901,7 @@
     const wasCurrent = id === state.current;
     if (!wasCurrent) { saveNow(); storeThumb(); }
     state.boards.splice(i, 1);
+    boardDB.del(id).catch(() => {});
     localStorage.removeItem(boardKey_(id));
     localStorage.removeItem(thumbKey(id));
     if (wasCurrent) switchTo(state.boards[Math.min(i, state.boards.length - 1)].id);
@@ -2867,11 +2994,16 @@
 
   // ---------- Init ----------
   load();
-  restorePhotos().then(gcPhotos);
   applyLanguage();
   applyTheme();
   renderTray();
   resize();
+  (boardReady ? Promise.resolve(true) : loadBoard(state.current)).then(() => {
+    applyTheme(); renderTray(); renderAll();
+    if (!boardReady) { boardReady = true; } // nothing stored yet: start empty
+    return restorePhotos();
+  }).then(gcPhotos);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   window.addEventListener('resize', () => fitTray());
   window.addEventListener('resize', resize);
 
@@ -2894,5 +3026,5 @@
   }
 
   // expose for debugging/tests
-  window.__wb = { placingInfo: () => placing ? placing.attached.size : 0, state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k), switchBoard, createBoard, deleteBoard };
+  window.__wb = { placingInfo: () => placing ? placing.attached.size : 0, state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k), switchBoard, createBoard, deleteBoard, saveNow, makeThumb, contentBounds, _lasso: (pts) => { lassoPath = { id: -1, pts }; lassoFinish(); } };
 })();
