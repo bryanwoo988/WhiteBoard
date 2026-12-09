@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.16.3';
+  const VERSION = '1.16.4';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -78,7 +78,7 @@
       laser: '雷射筆', hideTray: '隱藏工具列', showTray: '顯示工具列',
       highlighter: '螢光筆', lasso: '圈選', text: '文字', copy: '複製', deleted: '已刪除', nothingSelected: '沒有圈到筆跡',
       selHint: '拖曳移動，拉角落或雙指縮放', smaller: '縮小', bigger: '放大', bold: '粗體', italic: '斜體', underline: '底線', textColorTip: '沒有選取時改整段；先選取幾個字，就只改那幾個字',
-      shapeSnap: '形狀自動修正', shapeSnapSub: '畫完停住不放，自動變成直線、圓形、方形或三角形', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      shapeSnap: '形狀自動修正', shapeSnapSub: '畫完停住不放，自動變成直線、圓形、方形或三角形', cancel: '取消', photoFailed: '無法讀取這張照片', photoNotSaved: '照片暫時無法儲存，重新開啟App後可能會不見', loadFailed: '暫時讀不到白板內容，請關掉App再打開', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
@@ -119,7 +119,7 @@
       laser: 'Laser Pointer', hideTray: 'Hide Toolbar', showTray: 'Show Toolbar',
       highlighter: 'Highlighter', lasso: 'Lasso', text: 'Text', copy: 'Copy', deleted: 'Deleted', nothingSelected: 'Nothing inside the loop',
       selHint: 'Drag to move. Drag the corner or pinch to resize.', smaller: 'Smaller', bigger: 'Bigger', bold: 'Bold', italic: 'Italic', underline: 'Underline', textColorTip: 'Nothing selected changes the whole box; select words to change just those',
-      shapeSnap: 'Shape snapping', shapeSnapSub: 'Hold still at the end of a stroke to turn it into a line, circle, rectangle or triangle', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      shapeSnap: 'Shape snapping', shapeSnapSub: 'Hold still at the end of a stroke to turn it into a line, circle, rectangle or triangle', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoNotSaved: 'The photo couldn’t be stored — it may be gone after reopening the app', loadFailed: 'Couldn’t read the board right now — close and reopen the app', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
@@ -300,27 +300,56 @@
     put: (k, v) => kvStore('boards').put(k, v), get: (k) => kvStore('boards').get(k), del: (k) => kvStore('boards').del(k),
   };
   let boardReady = false; // don't save over a board that hasn't been read yet
+  // Resolves to the board's data, or null if it has none; rejects if storage can't be read
+  // (then nothing may be saved over it, and its photos must not be cleaned up).
   async function readBoardData(id) {
+    let dbErr = null;
     try {
       const d = await boardDB.get(id);
       if (d) return unpackBoard(d);
-    } catch (e) { /* fall back to the old storage */ }
+    } catch (e) { dbErr = e; }
     // boards from versions before 1.16 are in localStorage: move them over
-    try {
-      const raw = localStorage.getItem(boardKey_(id));
-      if (!raw) return null;
-      const d = JSON.parse(raw);
-      boardDB.put(id, packBoard(d)).then(() => localStorage.removeItem(boardKey_(id))).catch(() => {});
-      return d;
-    } catch (e) { return null; }
+    let raw = null;
+    try { raw = localStorage.getItem(boardKey_(id)); } catch (e) { /* ignore */ }
+    if (raw) {
+      try {
+        const d = JSON.parse(raw);
+        boardDB.put(id, packBoard(d)).then(() => localStorage.removeItem(boardKey_(id))).catch(() => {});
+        return d;
+      } catch (e) { /* unreadable */ }
+    }
+    if (dbErr) throw dbErr;
+    return null;
   }
+  let boardUnreadable = false; // reading failed: keep drawing in memory, don't overwrite storage
   async function loadBoard(id) {
     boardReady = false;
-    const d = await readBoardData(id);
+    boardUnreadable = false;
+    let d = null, ok = false;
+    try { d = await readBoardData(id); ok = true; } catch (e) { /* keeps retrying in the background */ }
     if (state.current !== id) return false; // switched again meanwhile
+    if (!ok) { boardUnreadable = true; toast(t('loadFailed')); retryUnreadable(id); }
     applyBoardData(d);
     boardReady = true;
     return true;
+  }
+  // keep trying in the background; when it works, bring back what was stored
+  function retryUnreadable(id) {
+    setTimeout(async () => {
+      if (!boardUnreadable || state.current !== id) return;
+      try {
+        const d = await readBoardData(id);
+        if (!boardUnreadable || state.current !== id) return;
+        boardUnreadable = false;
+        if (d && !state.strokes.length && !state.images.length) { applyBoardData(d); applyTheme(); renderTray(); renderAll(); restorePhotos(); }
+        else if (d) { // drawn meanwhile: keep both
+          state.strokes = (d.strokes || []).concat(state.strokes);
+          state.images = (d.images || []).filter(im => im && im.id && isFinite(im.w) && isFinite(im.h)).concat(state.images);
+          renderAll(); restorePhotos();
+        }
+        save();
+      } catch (e) { retryUnreadable(id); }
+    }, 3000);
   }
   function applyBoardData(d) {
     d = d || {};
@@ -343,7 +372,7 @@
     for (const k of Object.keys(state)) (BOARD_FIELDS.includes(k) ? board : main)[k] = state[k];
     if (boardReady) { const meta = currentBoardMeta(); if (meta) meta.updated = Date.now(); }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(main)); } catch (e) { toast(t('storageFull')); }
-    if (!boardReady) return Promise.resolve();
+    if (!boardReady || boardUnreadable) return Promise.resolve();
     return boardDB.put(state.current, packBoard(board)).catch(() => {
       // no IndexedDB: try the old way
       try { localStorage.setItem(boardKey_(state.current), JSON.stringify(board)); } catch (e) { toast(t('storageFull')); }
@@ -2487,22 +2516,60 @@
 
   // ---------- Photos ----------
   // Tiny IndexedDB key/value store for photo blobs (too big for localStorage).
+  // iOS can leave indexedDB.open hanging (first open after launch, or while an older
+  // copy of the app still holds the database) and closes connections in the
+  // background, so every step has a time limit and a broken connection is reopened.
   let dbPromise = null;
-  const openDB = () => dbPromise || (dbPromise = new Promise((res, rej) => {
-    const r = indexedDB.open('whiteboard', 2);
-    r.onupgradeneeded = () => {
-      for (const name of ['images', 'boards']) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
-    };
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  }));
+  const withTimeout = (p, ms) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout')), ms);
+    p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+  });
+  function openDBOnce() {
+    return new Promise((res, rej) => {
+      let r;
+      try { r = indexedDB.open('whiteboard', 2); } catch (e) { rej(e); return; }
+      r.onupgradeneeded = () => {
+        for (const name of ['images', 'boards']) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+      };
+      r.onsuccess = () => {
+        const db = r.result;
+        const forget = () => { if (dbPromise && dbPromise.db === db) dbPromise = null; };
+        db.onversionchange = () => { db.close(); forget(); };
+        db.onclose = forget;
+        res(db);
+      };
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => { /* an older copy still has it open: wait (bounded by the timeout) */ };
+      // Safari sometimes doesn't answer until IndexedDB is poked again
+      if (indexedDB.databases) {
+        let n = 0;
+        const poke = setInterval(() => {
+          if (r.readyState === 'done' || ++n > 30) { clearInterval(poke); return; }
+          indexedDB.databases().catch(() => {});
+        }, 100);
+      }
+    });
+  }
+  function openDB() {
+    if (!dbPromise) {
+      const p = withTimeout(openDBOnce(), 3000).catch(() => withTimeout(openDBOnce(), 3000));
+      p.then(db => { if (dbPromise === p) p.db = db; }, () => { if (dbPromise === p) dbPromise = null; });
+      dbPromise = p;
+    }
+    return dbPromise;
+  }
   function kvStore(name) {
-    const run = (mode, fn) => openDB().then(db => new Promise((res, rej) => {
-      const tx = db.transaction(name, mode);
-      const req = fn(tx.objectStore(name));
+    const once = (mode, fn) => openDB().then(db => new Promise((res, rej) => {
+      let tx, req;
+      try { tx = db.transaction(name, mode); req = fn(tx.objectStore(name)); } catch (e) {
+        if (dbPromise && dbPromise.db === db) dbPromise = null; // connection was closed: reopen
+        rej(e); return;
+      }
       tx.oncomplete = () => res(req && req.result);
       tx.onerror = tx.onabort = () => rej(tx.error);
     }));
+    const run = (mode, fn) => withTimeout(once(mode, fn), 4000)
+      .catch(() => withTimeout(once(mode, fn), 4000));
     return {
       put: (k, v) => run('readwrite', st => st.put(v, k)),
       get: (k) => run('readonly', st => st.get(k)),
@@ -2547,19 +2614,24 @@
   }
   // Forget stored photos no board uses any more (undo history doesn't survive a reload).
   async function gcPhotos() {
+    if (boardUnreadable) return;
     const used = new Set();
-    for (const b of state.boards) {
-      const imgs = b.id === state.current ? state.images : (((await readBoardData(b.id)) || {}).images || []);
-      for (const im of imgs) used.add(im.id);
-    }
-    try { for (const k of await idb.keys()) if (!used.has(k)) idb.del(k); } catch (e) { /* ignore */ }
+    try {
+      for (const b of state.boards) {
+        const imgs = b.id === state.current ? state.images : (((await readBoardData(b.id)) || {}).images || []);
+        for (const im of imgs) used.add(im.id);
+      }
+      for (const k of await idb.keys()) if (!used.has(k)) idb.del(k).catch(() => {});
+    } catch (e) { /* a board couldn't be read: keep every photo */ }
   }
 
   function pickPhoto() {
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'image/*';
-    inp.addEventListener('change', () => { if (inp.files[0]) importPhoto(inp.files[0]); });
+    inp.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+    document.body.appendChild(inp); // a detached input can be dropped by iOS before it reports the photo
+    inp.addEventListener('change', () => { if (inp.files[0]) importPhoto(inp.files[0]); inp.remove(); });
     inp.click();
   }
 
@@ -2585,10 +2657,11 @@
     try { shrunk = await shrinkPhoto(file); } catch (e) { toast(t('photoFailed')); return; }
     if (!shrunk.blob) { toast(t('photoFailed')); return; }
     const id = newImageId();
-    try { await idb.put(id, shrunk.blob); } catch (e) { toast(t('storageFull')); return; }
     const img = await loadPhoto(id, shrunk.blob);
-    if (!img) { toast(t('photoFailed')); idb.del(id); return; }
+    if (!img) { toast(t('photoFailed')); return; }
+    // show it straight away; storing it happens alongside
     startPlacing(id, img, shrunk.w / shrunk.h);
+    idb.put(id, shrunk.blob).catch(() => toast(t('photoNotSaved')));
   }
 
   // --- placing: move / resize the new photo before it is fixed on the board ---
@@ -2893,6 +2966,7 @@
     state.current = id;
     applyBoardData(data);
     boardReady = true;
+    boardUnreadable = false;
     undoStack = []; redoStack = [];
     restorePhotos();
     applyTheme(); renderTray(); renderAll(); saveNow();
