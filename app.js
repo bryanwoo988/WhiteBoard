@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.8.3';
+  const VERSION = '1.9.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -63,7 +63,7 @@
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
       exported: '圖片已下載',
-      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
@@ -72,7 +72,7 @@
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
-        <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。</li>
+        <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。<b>長按照片</b>可以重新調整或刪除。</li>
         <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
@@ -93,7 +93,7 @@
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
       exported: 'Image downloaded',
-      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
@@ -102,7 +102,7 @@
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
-        <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them.</li>
+        <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them. <b>Touch and hold a photo</b> to adjust or delete it.</li>
         <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
@@ -407,6 +407,8 @@
     if (!a) return;
     if (a.type === 'add') state.strokes.pop();
     else if (a.type === 'image') state.images = state.images.filter(im => im !== a.image);
+    else if (a.type === 'image-edit') Object.assign(a.image, a.before);
+    else if (a.type === 'image-del') state.images.splice(Math.min(a.index, state.images.length), 0, a.image);
     else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
     redoStack.push(a);
     renderAll(); save();
@@ -416,6 +418,8 @@
     if (!a) return;
     if (a.type === 'add') state.strokes.push(a.stroke);
     else if (a.type === 'image') state.images.push(a.image);
+    else if (a.type === 'image-edit') Object.assign(a.image, a.after);
+    else if (a.type === 'image-del') state.images = state.images.filter(im => im !== a.image);
     else if (a.type === 'clear') { state.strokes = []; state.images = []; }
     undoStack.push(a);
     renderAll(); save();
@@ -527,6 +531,36 @@
     scheduleRender();
   }
 
+  // Touch and hold a photo to adjust or delete it.
+  let longPress = null;
+  function photoAt(sx, sy) {
+    const w = toWorld(sx, sy);
+    for (let i = state.images.length - 1; i >= 0; i--) {
+      const im = state.images[i];
+      if (w.x >= im.x && w.x <= im.x + im.w && w.y >= im.y && w.y <= im.y + im.h && photoCache.has(im.id)) return im;
+    }
+    return null;
+  }
+  function startLongPress(e) {
+    cancelLongPress();
+    const image = photoAt(e.clientX, e.clientY);
+    if (!image) return;
+    longPress = {
+      pointerId: e.pointerId, x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        longPress = null;
+        // drop the dot/pan that the press started, then edit the photo
+        if (drawing) endStroke(true);
+        panMouse = null;
+        pointers.clear();
+        editPhoto(image);
+      }, 550),
+    };
+  }
+  function cancelLongPress() {
+    if (longPress) { clearTimeout(longPress.timer); longPress = null; }
+  }
+
   inkCv.addEventListener('pointerdown', (e) => {
     closePopover();
     inkCv.setPointerCapture(e.pointerId);
@@ -535,6 +569,7 @@
     const touches = [...pointers.values()].filter(p => p.type === 'touch').length;
 
     if (e.pointerType === 'touch' && touches >= 2) {
+      cancelLongPress();
       // second finger: switch from drawing to pinch if the stroke just started
       if (drawing && pointers.get(drawPointerId)?.type === 'touch') {
         const young = performance.now() - drawStartTime < 300 || current.p.length < 16;
@@ -551,6 +586,7 @@
 
     if (drawing) return; // already drawing with another pointer
 
+    startLongPress(e);
     if (canDrawWith(e)) {
       startStroke(e);
     } else {
@@ -561,12 +597,14 @@
   inkCv.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (longPress && longPress.pointerId === e.pointerId && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 8) cancelLongPress();
     if (drawing && e.pointerId === drawPointerId) { extendStroke(e); return; }
     if (pinch && pinch.ids.includes(e.pointerId)) { pinchMove(); return; }
     if (panMouse && p) singlePanMove(p);
   });
 
   function pointerEnd(e) {
+    if (longPress && longPress.pointerId === e.pointerId) cancelLongPress();
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (drawing && e.pointerId === drawPointerId) {
@@ -591,7 +629,9 @@
   inkCv.addEventListener('pointerup', pointerEnd);
   inkCv.addEventListener('pointercancel', pointerEnd);
   inkCv.addEventListener('lostpointercapture', pointerEnd);
-  inkCv.addEventListener('contextmenu', (e) => e.preventDefault());
+  // No browser long-press menus (they also swallow the next tap), except on the
+  // save-as-photo preview, where touch-and-hold is how the image gets saved.
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('.photo-sheet')) e.preventDefault(); });
 
   // Wheel: pan, ctrl/⌘ + wheel (or trackpad pinch) zooms
   inkCv.addEventListener('wheel', (e) => {
@@ -1272,6 +1312,7 @@
     ctx.setTransform(sf * view.s, 0, 0, sf * view.s, sf * view.x, sf * view.y);
     ctx.imageSmoothingQuality = 'high';
     for (const im of images) {
+      if (placing && placing.image === im) continue; // shown in the edit layer instead
       const img = photoCache.get(im.id);
       if (img) ctx.drawImage(img, im.x, im.y, im.w, im.h);
     }
@@ -1327,29 +1368,51 @@
 
   // --- placing: move / resize the new photo before it is fixed on the board ---
   let placing = null;
-  function startPlacing(id, img, aspect) {
-    const trayH = document.getElementById('tray').getBoundingClientRect().height;
-    const areaW = W - 48, areaH = H - trayH - 140;
-    let w = Math.min(areaW, areaH * aspect) * 0.85;
-    let h = w / aspect;
-    const box = { x: (W - w) / 2, y: 70 + (areaH - h) / 2, w, h };
+  function startPlacing(id, img, aspect, image) {
+    let box;
+    if (image) {
+      const v = state.view;
+      box = { x: image.x * v.s + v.x, y: image.y * v.s + v.y, w: image.w * v.s, h: image.h * v.s };
+    } else {
+      const trayH = document.getElementById('tray').getBoundingClientRect().height;
+      const areaW = W - 48, areaH = H - trayH - 140;
+      const w = Math.min(areaW, areaH * aspect) * 0.85;
+      const h = w / aspect;
+      box = { x: (W - w) / 2, y: 70 + (areaH - h) / 2, w, h };
+    }
 
     const layer = document.createElement('div');
     layer.className = 'place-layer';
     layer.innerHTML = `<div class="place-hint">${t('placeHint')}</div>
       <div class="place-box"><span class="place-handle" aria-hidden="true"></span></div>
       <div class="place-bar">
+        ${image ? `<button class="pill danger" data-act="delete">${t('deletePhoto')}</button>` : ''}
         <button class="pill" data-act="cancel">${t('cancel')}</button>
         <button class="pill primary" data-act="done">${t('done')}</button>
       </div>`;
     const boxEl = layer.querySelector('.place-box');
     boxEl.prepend(img.cloneNode());
     document.body.appendChild(layer);
-    placing = { id, aspect, box, layer, boxEl, pointers: new Map(), gesture: null };
+    placing = { id, aspect, box, layer, boxEl, image, pointers: new Map(), gesture: null };
     layoutPlaceBox();
+    if (image) {
+      renderAll(); // hide the original while it is being edited
+    }
 
-    layer.querySelector('[data-act="cancel"]').addEventListener('click', () => endPlacing(false));
-    layer.querySelector('[data-act="done"]').addEventListener('click', () => endPlacing(true));
+    // Act on finger-up as well as click: after a drag some browsers drop the next click.
+    const onTap = (sel, fn) => {
+      const btn = layer.querySelector(sel);
+      if (!btn) return;
+      btn.addEventListener('click', fn);
+      btn.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'mouse') return;
+        swallowNextClick(); // the layer goes away, so the follow-up click would hit the tray
+        fn();
+      });
+    };
+    onTap('[data-act="cancel"]', () => endPlacing(false));
+    onTap('[data-act="done"]', () => endPlacing(true));
+    onTap('[data-act="delete"]', deletePlacingPhoto);
     layer.addEventListener('pointerdown', placeDown);
     layer.addEventListener('pointermove', placeMove);
     layer.addEventListener('pointerup', placeUp);
@@ -1413,12 +1476,53 @@
     if (!P) return;
     placing = null;
     P.layer.remove();
-    if (!keep) { photoCache.delete(P.id); idb.del(P.id).catch(() => {}); return; }
     const v = state.view;
-    const image = { id: P.id, x: r1((P.box.x - v.x) / v.s), y: r1((P.box.y - v.y) / v.s), w: r1(P.box.w / v.s), h: r1(P.box.h / v.s) };
+    const rect = { x: r1((P.box.x - v.x) / v.s), y: r1((P.box.y - v.y) / v.s), w: r1(P.box.w / v.s), h: r1(P.box.h / v.s) };
+    if (P.image) {
+      // editing a placed photo: Cancel leaves it as it was
+      if (keep) {
+        const before = { x: P.image.x, y: P.image.y, w: P.image.w, h: P.image.h };
+        if (before.x !== rect.x || before.y !== rect.y || before.w !== rect.w || before.h !== rect.h) {
+          Object.assign(P.image, rect);
+          pushAction({ type: 'image-edit', image: P.image, before, after: rect });
+          save();
+        }
+      }
+      renderAll();
+      return;
+    }
+    if (!keep) { photoCache.delete(P.id); idb.del(P.id).catch(() => {}); return; }
+    const image = { id: P.id, ...rect };
     state.images.push(image);
     pushAction({ type: 'image', image });
     renderAll(); save();
+  }
+  function swallowNextClick() {
+    const until = performance.now() + 600;
+    const stop = (e) => {
+      document.removeEventListener('click', stop, true);
+      if (performance.now() < until) { e.stopPropagation(); e.preventDefault(); }
+    };
+    document.addEventListener('click', stop, true);
+    setTimeout(() => document.removeEventListener('click', stop, true), 650);
+  }
+  function editPhoto(image) {
+    const img = photoCache.get(image.id);
+    if (!img || placing) return;
+    closePopover();
+    startPlacing(image.id, img, image.w / image.h, image);
+  }
+  function deletePlacingPhoto() {
+    const P = placing;
+    if (!P || !P.image) return;
+    placing = null;
+    P.layer.remove();
+    const index = state.images.indexOf(P.image);
+    if (index >= 0) state.images.splice(index, 1);
+    const action = { type: 'image-del', image: P.image, index };
+    pushAction(action);
+    renderAll(); save();
+    toast(t('photoDeleted'), t('undo'), () => { if (undoStack[undoStack.length - 1] === action) undo(); });
   }
 
   // ---------- Toast ----------

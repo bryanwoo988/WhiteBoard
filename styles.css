@@ -267,6 +267,7 @@ body.theme-dark .zoom-badge { background: rgba(72,72,74,.9); }
   background: rgba(120,120,128,.16); color: var(--ui);
 }
 .pill.primary { background: var(--accent); color: #fff; }
+.pill.danger { color: #ff3b30; }
 
 /* ---------- Placing a photo ---------- */
 .place-layer {
