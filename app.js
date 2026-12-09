@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -16,10 +16,11 @@
     '#1e1b8a', '#0b2545', '#b794f4', '#a21caf',
     '#f9a8d4', '#64748b', '#ffffff',
   ];
-  const DEFAULT_MARKERS = ['#111111', '#1f4fe0', '#e02424', '#16a34a'];
+  const DEFAULT_MARKERS = ['#111111', '#1f4fe0', '#e02424'];
   const PEN_SIZES = [3, 6, 12];
   const ERASER_SIZES = [18, 40, 90];
-  const ERASER = 4;
+  const PEN_COUNT = DEFAULT_MARKERS.length;
+  const ERASER = PEN_COUNT; // eraser sits right after the pens in the tray
 
   const BOARDS = [
     { id: 'white', name: 'b_white', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
@@ -55,7 +56,8 @@
       thin: '細', medium: '中', thick: '粗', customColor: '自訂顏色', boardColor: '白板顏色',
       shareBoard: '分享白板', exportImage: '匯出圖片', showAll: '顯示全部內容', saveFile: '儲存白板檔案', openFile: '開啟白板檔案',
       settings: '設定', help: '使用說明', install: '安裝 App', language: '語言',
-      penOnly: '只用觸控筆畫圖', penOnlySub: '手指用來移動與縮放',
+      penOnly: '觸控筆模式', penOnlySub: '只有觸控筆能畫，手指用來移動與縮放',
+      penOnlyOn: '觸控筆模式：手指只能移動畫面', penOnlyOff: '手指也可以畫圖',
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
       exported: '圖片已匯出', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
@@ -64,12 +66,13 @@
         <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
         <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
         <li>灰色的是<b>橡皮擦</b>。</li>
+        <li>筆形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–4 選筆、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
     },
     en: {
       tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More',
@@ -80,7 +83,8 @@
       thin: 'Thin', medium: 'Medium', thick: 'Thick', customColor: 'Custom color', boardColor: 'Board color',
       shareBoard: 'Share Board', exportImage: 'Export Image', showAll: 'Show All', saveFile: 'Save Board File', openFile: 'Open Board File',
       settings: 'Settings', help: 'Help', install: 'Install App', language: 'Language',
-      penOnly: 'Draw with stylus only', penOnlySub: 'Fingers pan and zoom',
+      penOnly: 'Stylus mode', penOnlySub: 'Only a stylus draws; fingers pan and zoom',
+      penOnlyOn: 'Stylus mode: fingers only move the board', penOnlyOff: 'Fingers can draw again',
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
       exported: 'Image exported', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
@@ -89,12 +93,13 @@
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
         <li>The three dots on the right set the <b>pen size</b>.</li>
         <li>The gray block is the <b>eraser</b>.</li>
+        <li>The pen button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–4 pens, E eraser, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, P stylus mode, E eraser, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
     },
   };
   function detectLang() {
@@ -144,8 +149,12 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (Array.isArray(d.markers) && d.markers.length === 4) state.markers = d.markers;
-      if (typeof d.tool === 'number') state.tool = d.tool;
+      if (Array.isArray(d.markers) && d.markers.length >= PEN_COUNT) state.markers = d.markers.slice(0, PEN_COUNT);
+      if (typeof d.tool === 'number') {
+        // boards saved with 4 pens stored the eraser as tool 4
+        const eraser = Array.isArray(d.markers) && d.markers.length === 4 ? 4 : ERASER;
+        state.tool = d.tool === eraser ? ERASER : (d.tool < PEN_COUNT ? d.tool : 0);
+      }
       if (typeof d.penSize === 'number') state.penSize = d.penSize;
       if (typeof d.eraserSize === 'number') state.eraserSize = d.eraserSize;
       if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
@@ -599,7 +608,8 @@
     if (mod && e.key === '0') { e.preventDefault(); resetView(); return; }
     if (mod) return;
     if (e.key === ' ') { spaceDown = true; inkCv.style.cursor = 'grab'; }
-    if (e.key >= '1' && e.key <= '4') selectTool(+e.key - 1);
+    if (e.key >= '1' && e.key <= String(PEN_COUNT)) selectTool(+e.key - 1);
+    if (e.key.toLowerCase() === 'p') togglePenOnly();
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
     if (e.key === '[') setSize(-1, true);
     if (e.key === ']') setSize(1, true);
@@ -664,6 +674,19 @@
     er.addEventListener('click', () => selectTool(ERASER));
     markersEl.appendChild(er);
     renderSizes();
+    renderPenOnly();
+  }
+
+  function renderPenOnly() {
+    const btn = $('#btn-penonly');
+    const on = !!state.settings.penOnly;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on);
+  }
+  function togglePenOnly() {
+    state.settings.penOnly = !state.settings.penOnly;
+    renderPenOnly(); save();
+    toast(t(state.settings.penOnly ? 'penOnlyOn' : 'penOnlyOff'), null, null, 1800);
   }
 
   function attachMarkerHandlers(b, i) {
@@ -885,7 +908,7 @@
     openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
-      state.settings[inp.dataset.k] = inp.checked; save();
+      state.settings[inp.dataset.k] = inp.checked; renderPenOnly(); save();
     }));
     popover.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
       setLang(b.dataset.lang);
@@ -904,7 +927,7 @@
     document.documentElement.lang = lang;
     $('#tray').setAttribute('aria-label', t('tools'));
     $('#sizes').setAttribute('aria-label', t('penSizes'));
-    for (const [id, key] of [['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
+    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
       $(id).setAttribute('aria-label', t(key));
       $(id).title = t(key);
     }
@@ -919,6 +942,7 @@
     popover.style.left = ''; popover.style.right = '8px';
   }
 
+  $('#btn-penonly').addEventListener('click', () => { closePopover(); togglePenOnly(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
   $('#btn-paper').addEventListener('click', () => popover.dataset.kind === 'paper' ? closePopover() : openPaperPicker());
   $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help'].includes(popover.dataset.kind) ? closePopover() : openMenu());

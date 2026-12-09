@@ -70,6 +70,8 @@ body.dark .size { color: #f2f2f7; }
   display: grid; place-items: center; color: #6b6b70;
 }
 .icon-btn:active { background: rgba(120,120,128,.16); }
+.icon-btn.toggle.on { background: var(--accent); color: #fff; }
+body.dark .icon-btn.toggle.on { color: #fff; }
 .icon-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn svg .fill { fill: currentColor; stroke: none; }
 body.dark .icon-btn { color: #c7c7cc; }
@@ -83,9 +85,12 @@ body.dark .icon-btn { color: #c7c7cc; }
   .icon-btn svg { width: 25px; height: 25px; }
 }
 @media (max-width: 360px) {
+  #tray { gap: 2px; padding-left: calc(4px + var(--safe-l)); padding-right: calc(2px + var(--safe-r)); }
   .marker { width: 24px; }
-  .size { width: 26px; }
-  .icon-btn { width: 32px; }
+  #markers { gap: 2px; }
+  .size { width: 24px; }
+  .icon-btn { width: 30px; }
+  .icon-btn svg { width: 23px; height: 23px; }
 }
 
 /* ---------- Popover / sheets ---------- */
@@ -163,10 +168,11 @@ body.dark .icon-btn { color: #c7c7cc; }
 
 /* ---------- Toast ---------- */
 .toast {
-  position: fixed; left: 50%; bottom: calc(var(--tray-h) + 14px + var(--safe-b)); transform: translateX(-50%);
+  position: fixed; left: 0; right: 0; margin: 0 auto; bottom: calc(var(--tray-h) + 14px + var(--safe-b));
   z-index: 40; display: flex; align-items: center; gap: 16px;
   background: rgba(40,40,42,.92); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   padding: 10px 12px 10px 18px; border-radius: 22px; font-size: 15px;
+  width: max-content; max-width: calc(100vw - 32px);
   box-shadow: 0 6px 20px rgba(0,0,0,.2);
   animation: pop .16s ease-out;
 }
