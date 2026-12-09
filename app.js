@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -23,6 +23,7 @@
   const ERASER_RANGE = [8, 150];
   const PEN_COUNT = DEFAULT_MARKERS.length;
   const ERASER = PEN_COUNT; // eraser sits right after the pens in the tray
+  const LASER = ERASER + 1;  // then the laser pointer
 
   const BOARDS = [
     { id: 'white', name: 'b_white', bg: '#ffffff', line: 'rgba(70,110,180,.22)', dark: false },
@@ -63,21 +64,26 @@
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
       exported: '圖片已下載',
-      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', inkFollows: '筆跡跟著照片移動', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', inkFollows: '筆跡跟著照片移動',
+      myBoards: '我的白板', newBoard: '新增白板', boardWord: '白板', deleteConfirm: '確定刪除？', rename: '重新命名', boardDeleted: '已刪除白板',
+      laser: '雷射筆', hideTray: '隱藏工具列', showTray: '顯示工具列',
+      shapeSnap: '形狀自動修正', shapeSnapSub: '畫完停住不放，自動變成直線、圓形、方形或三角形', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
         <li>面板下面的<b>粗細滑桿</b>左右拉動調整粗細；再點一次已選的橡皮擦也能調它的大小。</li>
-        <li>灰色的是<b>橡皮擦</b>。</li>
+        <li>灰色的是<b>橡皮擦</b>；黑色紅頭的是<b>雷射筆</b>，簡報時指東西用，軌跡幾秒後自動消失，不會留在白板上。</li>
+        <li><b>形狀自動修正</b>：畫完<b>停住不放</b>半秒，會變成整齊的直線、圓形、方形或三角形。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
         <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。<b>長按照片</b>可以重新調整或刪除；打開「筆跡跟著照片移動」時，照片上的筆跡會一起移動、縮放和刪除。</li>
         <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
+        <li>「更多」裡的<b>我的白板</b>可以新增、切換、改名和刪除多個白板；<b>隱藏工具列</b>適合簡報，按右下角的按鈕再叫回來。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、L 雷射筆、H 隱藏工具列、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
     },
     en: {
       tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More', paperBoard: 'Paper & Board Color',
@@ -93,21 +99,26 @@
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
       exported: 'Image downloaded',
-      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', inkFollows: 'Move ink with photo', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', inkFollows: 'Move ink with photo',
+      myBoards: 'My Boards', newBoard: 'New Board', boardWord: 'Board', deleteConfirm: 'Delete?', rename: 'Rename', boardDeleted: 'Board deleted',
+      laser: 'Laser Pointer', hideTray: 'Hide Toolbar', showTray: 'Show Toolbar',
+      shapeSnap: 'Shape snapping', shapeSnapSub: 'Hold still at the end of a stroke to turn it into a line, circle, rectangle or triangle', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
         <li>Drag the <b>size slider</b> at the bottom of that panel to set the size; tap the selected eraser again to size it too.</li>
-        <li>The gray block is the <b>eraser</b>.</li>
+        <li>The gray block is the <b>eraser</b>; the black one with a red tip is the <b>laser pointer</b> for presenting — its trail fades after a moment and is never saved.</li>
+        <li><b>Shape snapping</b>: at the end of a stroke, <b>hold still</b> for half a second and it becomes a clean line, circle, rectangle or triangle.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
         <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them. <b>Touch and hold a photo</b> to adjust or delete it; with “Move ink with photo” on, the ink on it moves, resizes and deletes along with it.</li>
         <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
+        <li><b>My Boards</b> in the More menu lets you create, switch, rename and delete boards. <b>Hide Toolbar</b> is handy for presenting — tap the button at the bottom right to bring it back.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
       </ul>
-      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, P stylus mode, E eraser, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
+      <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, P stylus mode, E eraser, L laser, H hide toolbar, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
     },
   };
   function detectLang() {
@@ -131,11 +142,13 @@
     board: 'white',      // board used in light mode
     darkBoard: 'slate',  // board used in dark mode
     paper: 'plain',
-    settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light', inkFollowsPhoto: true },
+    settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light', inkFollowsPhoto: true, shapeSnap: true },
     lang: null, // null = follow device language
     strokes: [],
     images: [], // placed photos: {id, x, y, w, h} in board coordinates; pixels live in IndexedDB
     view: { x: 0, y: 0, s: 1 },
+    boards: [],   // [{id, name, updated}] — each board's content is stored under its own key
+    current: null,
   };
   let undoStack = [];
   let redoStack = [];
@@ -146,6 +159,8 @@
   const inkCv = $('#ink');
   const pctx = paperCv.getContext('2d');
   const ictx = inkCv.getContext('2d');
+  const laserCv = $('#laser');
+  const lctx = laserCv.getContext('2d');
   const markersEl = $('#markers');
   const popover = $('#popover');
   const toastEl = $('#toast');
@@ -155,14 +170,12 @@
   // ---------- Persistence ----------
   function load() {
     try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw);
+      const d = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {};
       if (Array.isArray(d.markers) && d.markers.length >= PEN_COUNT) state.markers = d.markers.slice(0, PEN_COUNT);
       if (typeof d.tool === 'number') {
         // boards saved with 4 pens stored the eraser as tool 4
         const eraser = Array.isArray(d.markers) && d.markers.length === 4 ? 4 : ERASER;
-        state.tool = d.tool === eraser ? ERASER : (d.tool < PEN_COUNT ? d.tool : 0);
+        state.tool = d.tool === eraser ? ERASER : (d.tool === LASER && eraser !== LASER ? LASER : (d.tool < PEN_COUNT ? d.tool : 0));
       }
       if (isFinite(d.penWidth)) state.penWidth = clamp(d.penWidth, PEN_RANGE[0], PEN_RANGE[1]);
       else if (PEN_SIZES[d.penSize]) state.penWidth = PEN_SIZES[d.penSize];
@@ -176,8 +189,37 @@
       if (Array.isArray(d.strokes)) state.strokes = d.strokes;
       if (Array.isArray(d.images)) state.images = d.images.filter(im => im && im.id && isFinite(im.w) && isFinite(im.h));
       if (d.view && isFinite(d.view.s)) state.view = d.view;
+      if (Array.isArray(d.boards) && d.boards.length) { state.boards = d.boards; state.current = d.current; }
     } catch (e) { console.warn('load failed', e); }
+    // Older versions kept one board inside the main record: it becomes "Board 1".
+    if (!state.boards.length) {
+      const id = newBoardId();
+      state.boards = [{ id, name: t('boardWord') + ' 1', updated: Date.now() }];
+      state.current = id;
+    } else {
+      if (!state.boards.some(b => b.id === state.current)) state.current = state.boards[0].id;
+      applyBoardData(readBoardData(state.current));
+    }
   }
+
+  // ---------- Boards ----------
+  const BOARD_FIELDS = ['strokes', 'images', 'view', 'paper', 'board', 'darkBoard'];
+  const boardKey_ = (id) => STORE_KEY + '.board.' + id;
+  const thumbKey = (id) => STORE_KEY + '.thumb.' + id;
+  function newBoardId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function readBoardData(id) {
+    try { return JSON.parse(localStorage.getItem(boardKey_(id)) || 'null'); } catch (e) { return null; }
+  }
+  function applyBoardData(d) {
+    d = d || {};
+    state.strokes = Array.isArray(d.strokes) ? d.strokes : [];
+    state.images = Array.isArray(d.images) ? d.images.filter(im => im && im.id && isFinite(im.w) && isFinite(im.h)) : [];
+    state.view = d.view && isFinite(d.view.s) ? d.view : { x: 0, y: 0, s: 1 };
+    if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
+    if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
+    if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
+  }
+  const currentBoardMeta = () => state.boards.find(b => b.id === state.current);
   let saveTimer = 0;
   function save() {
     clearTimeout(saveTimer);
@@ -186,7 +228,12 @@
   function saveNow() {
     clearTimeout(saveTimer);
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      const main = {}, board = {};
+      for (const k of Object.keys(state)) (BOARD_FIELDS.includes(k) ? board : main)[k] = state[k];
+      const meta = currentBoardMeta();
+      if (meta) meta.updated = Date.now();
+      localStorage.setItem(STORE_KEY, JSON.stringify(main));
+      localStorage.setItem(boardKey_(state.current), JSON.stringify(board));
     } catch (e) {
       toast(t('storageFull'));
     }
@@ -209,7 +256,8 @@
     return l > 0.92 ? '#111111' : c;
   }
   const isEraser = () => state.tool === ERASER;
-  const curColor = () => isEraser() ? null : state.markers[state.tool];
+  const isLaser = () => state.tool === LASER;
+  const curColor = () => isEraser() || isLaser() ? null : state.markers[state.tool];
   const curWidth = () => isEraser() ? state.eraserWidth : state.penWidth;
   const toWorld = (sx, sy) => ({ x: (sx - state.view.x) / state.view.s, y: (sy - state.view.y) / state.view.s });
   const r1 = (n) => Math.round(n * 10) / 10;
@@ -232,7 +280,7 @@
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     W = window.innerWidth; H = window.innerHeight;
-    for (const cv of [paperCv, inkCv]) {
+    for (const cv of [paperCv, inkCv, laserCv]) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
     }
@@ -325,6 +373,17 @@
       ctx.beginPath();
       ctx.arc(p[0], p[1], strokeWidthAt(st, 0) / 2, 0, Math.PI * 2);
       ctx.fill();
+      return;
+    }
+    if (st.k) {
+      // snapped shape: straight edges, sharp corners (k 2 = closed)
+      ctx.lineWidth = st.w;
+      ctx.lineJoin = 'miter'; ctx.miterLimit = 6;
+      ctx.beginPath();
+      ctx.moveTo(p[0], p[1]);
+      for (let i = 1; i < n; i++) ctx.lineTo(p[i * 2], p[i * 2 + 1]);
+      if (st.k === 2) ctx.closePath();
+      ctx.stroke();
       return;
     }
     if (!st.r) {
@@ -478,6 +537,8 @@
     drawing = true;
     drawPointerId = e.pointerId;
     drawStartTime = performance.now();
+    snapped = false;
+    armHold(e.clientX, e.clientY);
     setInkTransform();
     // draw a dot immediately so taps show up
     ictx.save();
@@ -486,6 +547,8 @@
   }
 
   function extendStroke(e) {
+    if (snapped) return; // shape is final until the pen lifts
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 6) armHold(e.clientX, e.clientY);
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     const list = events.length ? events : [e];
     setInkTransform();
@@ -504,6 +567,7 @@
 
   function endStroke(cancel) {
     if (!drawing) return;
+    disarmHold();
     drawing = false;
     drawPointerId = null;
     const st = current;
@@ -514,6 +578,201 @@
     // re-render to finish the tail and ensure consistent smoothing
     renderAll();
     save();
+  }
+
+
+  // ---------- Shape auto-correction ----------
+  // Hold the pen still at the end of a stroke and it becomes a clean line,
+  // circle/ellipse, rectangle, triangle or quadrilateral.
+  let hold = null;
+  let snapped = false;
+  function armHold(x, y) {
+    disarmHold();
+    if (!state.settings.shapeSnap || isEraser() || isLaser()) return;
+    hold = { x, y, timer: setTimeout(() => { hold = null; trySnap(); }, 500) };
+  }
+  function disarmHold() { if (hold) { clearTimeout(hold.timer); hold = null; } }
+
+  function trySnap() {
+    if (!drawing || !current || snapped) return;
+    const shape = recognizeShape(current.p, 1 / state.view.s);
+    if (!shape) return;
+    snapped = true;
+    current.p = shape.p.map(r1);
+    current.k = shape.closed ? 2 : 1;
+    delete current.r;
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* ignore */ }
+    renderAll();
+  }
+
+  function recognizeShape(flat, px) {
+    const pts = [];
+    for (let i = 0; i < flat.length; i += 2) pts.push({ x: flat[i], y: flat[i + 1] });
+    if (pts.length < 4) return null;
+    let len = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (i) len += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    const diag = Math.hypot(maxX - minX, maxY - minY);
+    if (len < 30 * px || diag < 20 * px) return null; // too small to mean anything
+    const a = pts[0], b = pts[pts.length - 1];
+    const chord = Math.hypot(b.x - a.x, b.y - a.y);
+
+    // straight line
+    if (chord / len > 0.94) {
+      let ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const step = Math.PI / 2;
+      const nearest = Math.round(ang / step) * step;
+      if (Math.abs(ang - nearest) < 8 * Math.PI / 180) ang = nearest;
+      return { p: [a.x, a.y, a.x + Math.cos(ang) * chord, a.y + Math.sin(ang) * chord], closed: false };
+    }
+    // only closed shapes beyond this point
+    if (chord > 0.25 * diag) return null;
+
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    const rx = Math.max((maxX - minX) / 2, 1e-3), ry = Math.max((maxY - minY) / 2, 1e-3);
+    const avgR = (rx + ry) / 2;
+    let ellErr = 0, rectErr = 0;
+    for (const p of pts) {
+      const r = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);
+      ellErr += Math.abs(r - 1);
+      rectErr += Math.min(Math.abs(p.x - minX), Math.abs(p.x - maxX), Math.abs(p.y - minY), Math.abs(p.y - maxY)) / avgR;
+    }
+    ellErr /= pts.length; rectErr /= pts.length;
+
+    const poly = cornersOf(pts, diag);
+    const polyErr = poly ? polygonError(pts, poly) / avgR : Infinity;
+
+    if (poly && poly.length === 3 && polyErr < 0.1) return { p: poly.flatMap(q => [q.x, q.y]), closed: true };
+    const best = Math.min(ellErr, rectErr);
+    if (best < 0.12 && best < 0.7 * Math.max(ellErr, rectErr)) {
+      if (ellErr < rectErr) {
+        const out = [], N = 72;
+        for (let i = 0; i < N; i++) {
+          const t = i / N * Math.PI * 2;
+          out.push(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry);
+        }
+        return { p: out, closed: true };
+      }
+      return { p: [minX, minY, maxX, minY, maxX, maxY, minX, maxY], closed: true };
+    }
+    if (poly && poly.length === 4 && polyErr < 0.1) return { p: poly.flatMap(q => [q.x, q.y]), closed: true };
+    return null;
+  }
+
+  // Corner points of a roughly closed path: simplify, then drop corners that
+  // are nearly straight or crowded together.
+  function cornersOf(pts, diag) {
+    // start the simplification at the point farthest from the first one,
+    // so the pen's start/end overlap doesn't hide a corner
+    let far = 0, fd = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const d = Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y);
+      if (d > fd) { fd = d; far = i; }
+    }
+    const eps = 0.06 * diag;
+    const v = [...rdp(pts.slice(0, far + 1), eps).slice(0, -1), ...rdp(pts.slice(far), eps).slice(0, -1)];
+    let changed = true;
+    while (changed && v.length > 2) {
+      changed = false;
+      for (let i = 0; i < v.length; i++) {
+        const p0 = v[(i - 1 + v.length) % v.length], p1 = v[i], p2 = v[(i + 1) % v.length];
+        const close = Math.hypot(p1.x - p2.x, p1.y - p2.y) < 0.12 * diag;
+        const a1 = Math.atan2(p0.y - p1.y, p0.x - p1.x), a2 = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        let ang = Math.abs(a1 - a2) * 180 / Math.PI;
+        if (ang > 180) ang = 360 - ang;
+        if (ang > 155 || close) { v.splice(i, 1); changed = true; break; }
+      }
+    }
+    return v.length >= 3 ? v : null;
+  }
+  function rdp(pts, eps) {
+    if (pts.length < 3) return pts.slice();
+    const a = pts[0], b = pts[pts.length - 1];
+    let idx = 0, dmax = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = segDist(pts[i], a, b);
+      if (d > dmax) { dmax = d; idx = i; }
+    }
+    if (dmax <= eps) return [a, b];
+    const left = rdp(pts.slice(0, idx + 1), eps), right = rdp(pts.slice(idx), eps);
+    return [...left.slice(0, -1), ...right];
+  }
+  function segDist(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+    t = clamp(t, 0, 1);
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+  function polygonError(pts, poly) {
+    let sum = 0;
+    for (const p of pts) {
+      let m = Infinity;
+      for (let i = 0; i < poly.length; i++) m = Math.min(m, segDist(p, poly[i], poly[(i + 1) % poly.length]));
+      sum += m;
+    }
+    return sum / pts.length;
+  }
+
+  // ---------- Laser pointer ----------
+  // A glowing red trail in screen space that fades out; never saved.
+  const laserTrails = [];
+  let laserActive = null;
+  let laserRaf = 0;
+  function laserStart(e) {
+    laserActive = { id: e.pointerId, pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }], end: 0 };
+    laserTrails.push(laserActive);
+    kickLaser();
+  }
+  function laserMove(e) {
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const now = performance.now();
+    for (const ev of (events.length ? events : [e])) laserActive.pts.push({ x: ev.clientX, y: ev.clientY, t: now });
+    kickLaser();
+  }
+  function laserEnd() {
+    if (!laserActive) return;
+    laserActive.end = performance.now();
+    laserActive = null;
+    kickLaser();
+  }
+  function kickLaser() { if (!laserRaf) laserRaf = requestAnimationFrame(drawLaser); }
+  const LASER_KEEP = 2500, LASER_AFTER = 400, LASER_FADE = 700;
+  function drawLaser() {
+    laserRaf = 0;
+    const ctx = lctx, now = performance.now();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, laserCv.width, laserCv.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const fade = (x) => x <= 0 ? 1 : Math.max(0, 1 - x / LASER_FADE);
+    for (let k = laserTrails.length - 1; k >= 0; k--) {
+      const tr = laserTrails[k];
+      const endA = tr.end ? fade(now - tr.end - LASER_AFTER) : 1;
+      // drop points that have fully faded
+      while (tr.pts.length > 1 && fade(now - tr.pts[0].t - LASER_KEEP) === 0) tr.pts.shift();
+      if (endA === 0) { laserTrails.splice(k, 1); continue; }
+      const pts = tr.pts;
+      for (const [lw, alpha, rgb] of [[12, 0.2, '255,59,48'], [5, 1, '255,40,30'], [1.6, 0.9, '255,225,220']]) {
+        ctx.lineWidth = lw;
+        for (let i = 1; i < pts.length; i++) {
+          const a = Math.min(endA, fade(now - pts[i].t - LASER_KEEP)) * alpha;
+          if (a <= 0) continue;
+          ctx.strokeStyle = `rgba(${rgb},${a})`;
+          ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+        }
+      }
+      const head = pts[pts.length - 1];
+      ctx.fillStyle = `rgba(255,59,48,${endA * 0.35})`;
+      ctx.beginPath(); ctx.arc(head.x, head.y, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,220,215,${endA})`;
+      ctx.beginPath(); ctx.arc(head.x, head.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (laserTrails.length) kickLaser();
   }
 
   function pinchStart() {
@@ -582,6 +841,7 @@
 
     if (e.pointerType === 'touch' && touches >= 2) {
       cancelLongPress();
+      if (laserActive && pointers.get(laserActive.id)?.type === 'touch') laserEnd();
       // second finger: switch from drawing to pinch if the stroke just started
       if (drawing && pointers.get(drawPointerId)?.type === 'touch') {
         const young = performance.now() - drawStartTime < 300 || current.p.length < 16;
@@ -596,8 +856,12 @@
       return;
     }
 
-    if (drawing) return; // already drawing with another pointer
+    if (drawing || laserActive) return; // already drawing with another pointer
 
+    if (isLaser()) {
+      if (canDrawWith(e)) laserStart(e); else singlePanStart({ x: e.clientX, y: e.clientY });
+      return;
+    }
     startLongPress(e);
     if (canDrawWith(e)) {
       startStroke(e);
@@ -611,6 +875,7 @@
     if (p) { p.x = e.clientX; p.y = e.clientY; }
     if (longPress && longPress.pointerId === e.pointerId && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 8) cancelLongPress();
     if (drawing && e.pointerId === drawPointerId) { extendStroke(e); return; }
+    if (laserActive && e.pointerId === laserActive.id) { laserMove(e); return; }
     if (pinch && pinch.ids.includes(e.pointerId)) { pinchMove(); return; }
     if (panMouse && p) singlePanMove(p);
   });
@@ -622,6 +887,7 @@
     if (drawing && e.pointerId === drawPointerId) {
       endStroke(e.type === 'pointercancel' && current && current.p.length < 4);
     }
+    if (laserActive && e.pointerId === laserActive.id) laserEnd();
     if (pinch && pinch.ids.includes(e.pointerId)) {
       const quick = performance.now() - pinch.t < 260 && pinch.moved < 12;
       if (quick && tapCandidate && state.settings.twoFingerUndo) {
@@ -692,6 +958,8 @@
     if (e.key >= '1' && e.key <= String(PEN_COUNT)) selectTool(+e.key - 1);
     if (e.key.toLowerCase() === 'p') togglePenOnly();
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
+    if (e.key.toLowerCase() === 'l') selectTool(LASER);
+    if (e.key.toLowerCase() === 'h') setTrayHidden(!document.body.classList.contains('tray-hidden'));
     if (e.key === '[') setWidth(curWidth() / 1.25);
     if (e.key === ']') setWidth(curWidth() * 1.25);
     if (e.key === 'Escape') { closePopover(); closePhotoSheet(); if (placing) endPlacing(false); }
@@ -738,6 +1006,17 @@
     </svg>`;
   }
 
+  function laserSVG(active) {
+    return `<svg viewBox="0 0 34 92" aria-hidden="true">
+      ${active ? '<circle cx="17" cy="9" r="7" fill="#ff3b30" opacity=".28"/><circle cx="17" cy="9" r="3" fill="#ff3b30"/>' : ''}
+      <path d="M11 30 L13 20 H21 L23 30 Z" fill="#48484a"/>
+      <rect x="15" y="17" width="4" height="4" rx="1" fill="#ff3b30"/>
+      <rect x="6" y="28" width="22" height="74" rx="7" fill="#2c2c2e"/>
+      <rect x="13" y="44" width="8" height="12" rx="3" fill="#ff3b30"/>
+      <rect x="6" y="64" width="22" height="3" fill="#48484a"/>
+    </svg>`;
+  }
+
   function renderTray() {
     markersEl.innerHTML = '';
     state.markers.forEach((c, i) => {
@@ -759,6 +1038,15 @@
       if (popover.dataset.kind === 'eraser') closePopover(); else openEraserPanel();
     });
     markersEl.appendChild(er);
+    const lz = document.createElement('button');
+    lz.className = 'marker laser' + (isLaser() ? ' active' : '');
+    lz.setAttribute('aria-label', t('laser'));
+    lz.title = t('laser');
+    lz.setAttribute('aria-pressed', isLaser());
+    lz.innerHTML = laserSVG(isLaser());
+    lz.addEventListener('click', () => { if (!isLaser()) selectTool(LASER); else closePopover(); });
+    markersEl.appendChild(lz);
+    inkCv.style.cursor = isLaser() ? 'default' : '';
     renderSizes();
     renderPenOnly();
   }
@@ -1011,6 +1299,11 @@
     open: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>',
     help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.5M12 17h.01"/></svg>',
+    boards: '<svg viewBox="0 0 24 24"><rect x="6.5" y="3" width="14" height="14" rx="2"/><path d="M3.5 7v11.5a2 2 0 0 0 2 2H17"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+    laser: '<svg viewBox="0 0 24 24"><path d="M4 20l9-9"/><circle cx="16" cy="8" r="2.2"/><path d="M16 2.5v1.6M21.5 8h-1.6M19.9 4.1l-1.1 1.1M19.9 11.9l-1.1-1.1"/></svg>',
+    hide: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15.5h18M9 10l3 3 3-3"/></svg>',
     install: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>',
   };
 
@@ -1021,6 +1314,9 @@
     const item = (id, icon, label, sub, disabled) =>
       `<button class="menu-item" data-act="${id}"${disabled ? ' disabled' : ''}>${ICONS[icon]}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
     const html = `<div class="menu-head">WhiteBoard v${VERSION}</div>
+      ${item('boards', 'boards', t('myBoards'), escapeHTML((currentBoardMeta() || {}).name || ''))}
+      ${item('hidetray', 'hide', t('hideTray'))}
+      <hr>
       ${item('share', 'share', t('shareBoard'))}
       ${item('export', 'image', t('exportImage'), 'PNG')}
       <hr>
@@ -1041,6 +1337,8 @@
 
   function menuAction(act) {
     switch (act) {
+      case 'boards': openBoards(); break;
+      case 'hidetray': closePopover(); setTrayHidden(true); break;
       case 'share': closePopover(); shareBoard(); break;
       case 'export': closePopover(); exportImage(); break;
       case 'undo': undo(); openMenu(); break;
@@ -1064,6 +1362,7 @@
       ${row('penOnly', t('penOnly'), t('penOnlySub'))}
       ${row('pressure', t('pressure'), t('pressureSub'))}
       ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
+      ${row('shapeSnap', t('shapeSnap'), t('shapeSnapSub'))}
       <div class="toggle-row"><span>${t('appearance')}</span><span class="seg">${['light', 'dark', 'system'].map(m => `<button data-appearance="${m}" class="${m === state.settings.appearance ? 'on' : ''}">${t('a_' + m)}</button>`).join('')}</span></div>
       <div class="toggle-row"><span>${t('language')}</span><span class="seg">${LANGS.map(l => `<button data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.label}</button>`).join('')}</span></div>`;
     openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
@@ -1121,7 +1420,7 @@
   $('#btn-photo').addEventListener('click', () => { closePopover(); pickPhoto(); });
   $('#btn-save').addEventListener('click', () => { closePopover(); exportImage(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
-  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper'].includes(popover.dataset.kind) ? closePopover() : openMenu());
+  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper', 'boards'].includes(popover.dataset.kind) ? closePopover() : openMenu());
 
   // ---------- Export ----------
   function contentBounds() {
@@ -1338,8 +1637,15 @@
       if (blob) await loadPhoto(id, blob);
     }));
     renderAll();
-    // forget photos that are no longer on the board (undo history doesn't survive a reload)
-    try { for (const k of await idb.keys()) if (!ids.has(k)) idb.del(k); } catch (e) { /* ignore */ }
+  }
+  // Forget stored photos no board uses any more (undo history doesn't survive a reload).
+  async function gcPhotos() {
+    const used = new Set();
+    for (const b of state.boards) {
+      const imgs = b.id === state.current ? state.images : ((readBoardData(b.id) || {}).images || []);
+      for (const im of imgs) used.add(im.id);
+    }
+    try { for (const k of await idb.keys()) if (!used.has(k)) idb.del(k); } catch (e) { /* ignore */ }
   }
 
   function pickPhoto() {
@@ -1603,6 +1909,153 @@
     toast(t('photoDeleted'), t('undo'), () => { if (undoStack[undoStack.length - 1] === action) undo(); });
   }
 
+  // ---------- Presenting: hide the toolbar ----------
+  const showTrayBtn = document.createElement('button');
+  showTrayBtn.id = 'btn-showtray';
+  showTrayBtn.className = 'show-tray';
+  showTrayBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>';
+  showTrayBtn.addEventListener('click', () => setTrayHidden(false));
+  document.body.appendChild(showTrayBtn);
+  function setTrayHidden(hidden) {
+    closePopover();
+    document.body.classList.toggle('tray-hidden', hidden);
+    showTrayBtn.setAttribute('aria-label', t('showTray'));
+    showTrayBtn.title = t('showTray');
+  }
+
+  // ---------- Board list ----------
+  // Small picture of the current board for the list.
+  function makeThumb() {
+    const TW = 120, TH = 90, sf = 2;
+    const c = document.createElement('canvas');
+    c.width = TW * sf; c.height = TH * sf;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = boardDef().bg;
+    ctx.fillRect(0, 0, c.width, c.height);
+    const b = contentBounds();
+    if (b) {
+      const pad = 8;
+      const s = Math.min((TW - pad * 2) / Math.max(1, b.maxX - b.minX), (TH - pad * 2) / Math.max(1, b.maxY - b.minY), 1);
+      const view = { s, x: (TW - (b.maxX - b.minX) * s) / 2 - b.minX * s, y: (TH - (b.maxY - b.minY) * s) / 2 - b.minY * s };
+      drawPhotos(ctx, view, state.images, sf);
+      const ink = document.createElement('canvas');
+      ink.width = c.width; ink.height = c.height;
+      renderInk(ink.getContext('2d'), view, state.strokes, sf);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(ink, 0, 0);
+    }
+    return c.toDataURL('image/jpeg', 0.7);
+  }
+  function storeThumb() {
+    try { localStorage.setItem(thumbKey(state.current), makeThumb()); } catch (e) { /* thumbnails are optional */ }
+  }
+
+  function switchBoard(id) {
+    if (id === state.current || !state.boards.some(b => b.id === id)) return;
+    if (placing) endPlacing(false);
+    saveNow(); storeThumb();
+    state.current = id;
+    applyBoardData(readBoardData(id));
+    undoStack = []; redoStack = [];
+    restorePhotos();
+    applyTheme(); renderTray(); renderAll(); saveNow();
+  }
+  function createBoard() {
+    saveNow(); storeThumb();
+    const used = new Set(state.boards.map(b => b.name));
+    let n = state.boards.length + 1;
+    while (used.has(t('boardWord') + ' ' + n)) n++;
+    const id = newBoardId();
+    // a new board starts with the same paper and colors as the current one
+    const data = { strokes: [], images: [], view: { x: 0, y: 0, s: 1 }, paper: state.paper, board: state.board, darkBoard: state.darkBoard };
+    localStorage.setItem(boardKey_(id), JSON.stringify(data));
+    state.boards.push({ id, name: t('boardWord') + ' ' + n, updated: Date.now() });
+    switchTo(id);
+  }
+  // switch without saving the board we are leaving (used after it was saved or deleted)
+  function switchTo(id) {
+    state.current = id;
+    applyBoardData(readBoardData(id));
+    undoStack = []; redoStack = [];
+    restorePhotos();
+    applyTheme(); renderTray(); renderAll(); saveNow();
+  }
+  function deleteBoard(id) {
+    if (state.boards.length < 2) return;
+    const i = state.boards.findIndex(b => b.id === id);
+    if (i < 0) return;
+    const wasCurrent = id === state.current;
+    if (!wasCurrent) { saveNow(); storeThumb(); }
+    state.boards.splice(i, 1);
+    localStorage.removeItem(boardKey_(id));
+    localStorage.removeItem(thumbKey(id));
+    if (wasCurrent) switchTo(state.boards[Math.min(i, state.boards.length - 1)].id);
+    else saveNow();
+    toast(t('boardDeleted'));
+  }
+  function renameBoard(id, name) {
+    const b = state.boards.find(x => x.id === id);
+    name = (name || '').trim().slice(0, 40);
+    if (b && name) { b.name = name; saveNow(); }
+  }
+
+  const escapeHTML = (str) => String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function formatTime(ms) {
+    try { return new Date(ms).toLocaleString(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+
+  function openBoards() {
+    storeThumb();
+    const rows = state.boards.map(b => {
+      const thumb = localStorage.getItem(thumbKey(b.id));
+      return `<div class="board-row${b.id === state.current ? ' current' : ''}" data-id="${b.id}">
+        <button class="board-open" data-open>
+          ${thumb ? `<img class="board-thumb" src="${thumb}" alt="">` : '<span class="board-thumb"></span>'}
+          <span class="board-info"><span class="board-name">${escapeHTML(b.name)}</span><small>${formatTime(b.updated)}</small></span>
+        </button>
+        <button class="mini-btn" data-rename aria-label="${t('rename')}" title="${t('rename')}">${ICONS.pencil}</button>
+        ${state.boards.length > 1 ? `<button class="mini-btn danger" data-del aria-label="${t('deletePhoto')}" title="${t('deletePhoto')}">${ICONS.trash}</button>` : ''}
+      </div>`;
+    }).join('');
+    const html = `<div class="boards-head"><span>${t('myBoards')}</span>
+        <button class="pill primary small" data-new>＋ ${t('newBoard')}</button></div>
+      <div class="board-list">${rows}</div>`;
+    openPopover('boards', html, $('#btn-more'), { cls: 'menu boards-pop' });
+    popover.style.left = ''; popover.style.right = '8px';
+    popover.querySelector('[data-new]').addEventListener('click', () => { createBoard(); openBoards(); });
+    popover.querySelectorAll('.board-row').forEach(row => {
+      const id = row.dataset.id;
+      row.querySelector('[data-open]').addEventListener('click', () => { switchBoard(id); closePopover(); });
+      row.querySelector('[data-rename]').addEventListener('click', () => {
+        const nameEl = row.querySelector('.board-name');
+        const input = document.createElement('input');
+        input.className = 'board-name-input';
+        input.value = state.boards.find(b => b.id === id).name;
+        input.maxLength = 40;
+        nameEl.replaceWith(input);
+        input.focus(); input.select();
+        let done = false;
+        const commit = () => { if (done) return; done = true; renameBoard(id, input.value); openBoards(); };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { done = true; openBoards(); } });
+        input.addEventListener('blur', commit);
+        input.addEventListener('click', (e) => e.stopPropagation());
+      });
+      const del = row.querySelector('[data-del]');
+      if (del) del.addEventListener('click', () => {
+        // first tap asks, second tap deletes
+        if (!del.classList.contains('confirm')) {
+          del.classList.add('confirm');
+          del.textContent = t('deleteConfirm');
+          setTimeout(() => { if (del.isConnected) { del.classList.remove('confirm'); del.innerHTML = ICONS.trash; } }, 3000);
+          return;
+        }
+        deleteBoard(id);
+        openBoards();
+      });
+    });
+  }
+
   // ---------- Toast ----------
   let toastTimer = 0;
   function toast(msg, actionLabel, action, ms = 4000) {
@@ -1619,7 +2072,7 @@
 
   // ---------- Init ----------
   load();
-  restorePhotos();
+  restorePhotos().then(gcPhotos);
   applyLanguage();
   applyTheme();
   renderTray();
@@ -1645,5 +2098,5 @@
   }
 
   // expose for debugging/tests
-  window.__wb = { state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k) };
+  window.__wb = { state, undo, redo, renderAll, importPhoto, endPlacing: (k) => endPlacing(k), switchBoard, createBoard, deleteBoard };
 })();
