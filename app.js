@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.13.0';
+  const VERSION = '1.13.1';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -1215,9 +1215,30 @@
     if (longPress) { clearTimeout(longPress.timer); longPress = null; }
   }
 
+  // If a finger-up was ever lost (it can happen on iOS), that finger would stay
+  // "down" forever and every new touch would pinch-zoom instead of draw. A
+  // primary pointer means nothing else of its kind is on the screen, so forget
+  // anything left over.
+  function dropStalePointers(e) {
+    if (!e.isPrimary) return;
+    const stale = [...pointers.entries()].filter(([id, p]) => id !== e.pointerId && p.type === e.pointerType).map(([id]) => id);
+    if (!stale.length) return;
+    const gone = new Set(stale);
+    if (drawing && gone.has(drawPointerId)) endStroke(false);
+    if (laserActive && gone.has(laserActive.id)) laserEnd();
+    if (lassoPath && gone.has(lassoPath.id)) lassoCancel();
+    if (pinch && pinch.ids.some(id => gone.has(id))) pinch = null;
+    if (textTap && gone.has(textTap.id)) textTap = null;
+    if (longPress && gone.has(longPress.pointerId)) cancelLongPress();
+    for (const id of stale) pointers.delete(id);
+    panMouse = null;
+    tapCandidate = null;
+  }
+
   inkCv.addEventListener('pointerdown', (e) => {
     closePopover();
-    inkCv.setPointerCapture(e.pointerId);
+    dropStalePointers(e);
+    try { inkCv.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
     const touches = [...pointers.values()].filter(p => p.type === 'touch').length;
