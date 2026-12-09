@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.12.0';
+  const VERSION = '1.12.1';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -1227,7 +1227,7 @@
     popover.hidden = false;
     popover.className = 'popover' + (opts.cls ? ' ' + opts.cls : '');
     // position
-    popover.style.left = popover.style.right = popover.style.top = popover.style.bottom = '';
+    popover.style.left = popover.style.right = popover.style.top = popover.style.bottom = popover.style.maxHeight = '';
     const trayH = document.getElementById('tray').getBoundingClientRect().height;
     popover.style.bottom = (trayH + 8) + 'px';
     const pw = popover.offsetWidth;
@@ -1244,6 +1244,19 @@
     // leave the tray uncovered so its buttons can toggle popovers directly
     backdrop.style.bottom = trayH + 'px';
   }
+  // While typing in a popover, keep it in the part of the screen the on-screen
+  // keyboard leaves visible (iOS doesn't shrink the page for the keyboard).
+  const vv = window.visualViewport;
+  function placeAboveKeyboard() {
+    if (popover.hidden || !popover.classList.contains('typing')) return;
+    const top = (vv ? vv.offsetTop : 0) + 12;
+    const visibleH = vv ? vv.height : window.innerHeight;
+    popover.style.bottom = 'auto';
+    popover.style.top = top + 'px';
+    popover.style.maxHeight = Math.max(120, visibleH - 24) + 'px';
+  }
+  if (vv) { vv.addEventListener('resize', placeAboveKeyboard); vv.addEventListener('scroll', placeAboveKeyboard); }
+
   function closePopover() {
     popover.hidden = true;
     popover.innerHTML = '';
@@ -2133,11 +2146,18 @@
         input.className = 'board-name-input';
         input.value = state.boards.find(b => b.id === id).name;
         input.maxLength = 40;
+        input.enterKeyHint = 'done';
+        input.autocomplete = 'off';
         nameEl.replaceWith(input);
-        input.focus(); input.select();
+        popover.classList.add('typing');
+        placeAboveKeyboard();
+        input.focus({ preventScroll: true }); input.select();
+        row.scrollIntoView({ block: 'nearest' });
         let done = false;
-        const commit = () => { if (done) return; done = true; renameBoard(id, input.value); openBoards(); };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { done = true; openBoards(); } });
+        // iOS may scroll the page to show the field; put it back afterwards
+        const settle = () => { window.scrollTo(0, 0); openBoards(); };
+        const commit = () => { if (done) return; done = true; renameBoard(id, input.value); settle(); };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } if (e.key === 'Escape') { done = true; settle(); } });
         input.addEventListener('blur', commit);
         input.addEventListener('click', (e) => e.stopPropagation());
       });
