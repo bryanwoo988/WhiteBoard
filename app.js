@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -66,8 +66,8 @@
       savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
-        <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
-        <li>左右拉動中間的<b>粗細滑桿</b>調整筆或橡皮擦的粗細。</li>
+        <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
+        <li>面板下面的<b>粗細滑桿</b>左右拉動調整粗細；再點一次已選的橡皮擦也能調它的大小。</li>
         <li>灰色的是<b>橡皮擦</b>。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
@@ -96,8 +96,8 @@
       savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
-        <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
-        <li>Drag the <b>size slider</b> left or right to set the pen or eraser size.</li>
+        <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
+        <li>Drag the <b>size slider</b> at the bottom of that panel to set the size; tap the selected eraser again to size it too.</li>
         <li>The gray block is the <b>eraser</b>.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
@@ -147,7 +147,6 @@
   const pctx = paperCv.getContext('2d');
   const ictx = inkCv.getContext('2d');
   const markersEl = $('#markers');
-  const sizesEl = $('#sizes');
   const popover = $('#popover');
   const toastEl = $('#toast');
   const zoomBadge = $('#zoom-badge');
@@ -238,7 +237,6 @@
       cv.height = Math.round(H * dpr);
     }
     renderAll();
-    renderSizes();
   }
 
   // ---------- Paper rendering ----------
@@ -703,7 +701,10 @@
     er.setAttribute('aria-label', t('eraser'));
     er.setAttribute('aria-pressed', isEraser());
     er.innerHTML = eraserSVG(isEraser());
-    er.addEventListener('click', () => selectTool(ERASER));
+    er.addEventListener('click', () => {
+      if (!isEraser()) { selectTool(ERASER); return; }
+      if (popover.dataset.kind === 'eraser') closePopover(); else openEraserPanel();
+    });
     markersEl.appendChild(er);
     renderSizes();
     renderPenOnly();
@@ -748,16 +749,10 @@
     save();
   }
 
-  // ---------- Size slider ----------
+  // ---------- Size slider (inside the pen / eraser panel) ----------
   // A wedge-shaped track (thin on the left, thick on the right); the thumb takes
   // the current ink color and grows with the size. Log scale for a natural feel.
   const SLIDER_PAD = 12;
-  sizesEl.innerHTML = '<div class="sz-wedge"></div><div class="sz-fill"><div class="sz-wedge"></div></div><span class="sz-thumb"></span>';
-  sizesEl.tabIndex = 0;
-  sizesEl.setAttribute('role', 'slider');
-  const szFill = sizesEl.querySelector('.sz-fill');
-  const szFillWedge = szFill.querySelector('.sz-wedge');
-  const szThumb = sizesEl.querySelector('.sz-thumb');
   const sizePreview = document.createElement('div');
   sizePreview.className = 'size-preview';
   sizePreview.hidden = true;
@@ -767,22 +762,27 @@
   const sizeRange = () => isEraser() ? ERASER_RANGE : PEN_RANGE;
   const widthToT = (w) => { const [a, b] = sizeRange(); return clamp(Math.log(w / a) / Math.log(b / a), 0, 1); };
   const tToWidth = (t) => { const [a, b] = sizeRange(); return a * Math.pow(b / a, t); };
+  const sizeSliderHTML = () => `<div class="pop-size"><div class="size-slider" role="slider" tabindex="0" aria-label="${t('penSizes')}">
+      <div class="sz-wedge"></div><div class="sz-fill"><div class="sz-wedge"></div></div><span class="sz-thumb"></span></div></div>`;
+  const currentSlider = () => popover.querySelector('.size-slider');
 
   function renderSizes() {
-    const er = isEraser();
-    const color = er ? '#8e8e93' : inkColor(curColor());
+    const el = currentSlider();
+    if (!el) return;
+    const color = isEraser() ? '#8e8e93' : inkColor(curColor());
     const t = widthToT(curWidth());
-    const trackW = Math.max(0, sizesEl.clientWidth - SLIDER_PAD * 2);
-    szFillWedge.style.width = trackW + 'px';
-    szFill.style.width = (trackW * t) + 'px';
-    szFillWedge.style.background = color;
-    const d = 10 + 14 * t;
-    szThumb.style.width = szThumb.style.height = d + 'px';
-    szThumb.style.left = (SLIDER_PAD + trackW * t) + 'px';
-    szThumb.style.background = color;
-    sizesEl.setAttribute('aria-valuemin', sizeRange()[0]);
-    sizesEl.setAttribute('aria-valuemax', sizeRange()[1]);
-    sizesEl.setAttribute('aria-valuenow', Math.round(curWidth() * 10) / 10);
+    const trackW = Math.max(0, el.clientWidth - SLIDER_PAD * 2);
+    el.querySelector('.sz-fill .sz-wedge').style.width = trackW + 'px';
+    el.querySelector('.sz-fill .sz-wedge').style.background = color;
+    el.querySelector('.sz-fill').style.width = (trackW * t) + 'px';
+    const thumb = el.querySelector('.sz-thumb');
+    const d = 12 + 14 * t;
+    thumb.style.width = thumb.style.height = d + 'px';
+    thumb.style.left = (SLIDER_PAD + trackW * t) + 'px';
+    thumb.style.background = color;
+    el.setAttribute('aria-valuemin', sizeRange()[0]);
+    el.setAttribute('aria-valuemax', sizeRange()[1]);
+    el.setAttribute('aria-valuenow', Math.round(curWidth() * 10) / 10);
   }
   function setWidth(w) {
     const [a, b] = sizeRange();
@@ -790,7 +790,8 @@
     renderSizes(); save();
   }
 
-  function showSizePreview() {
+  // floating bubble above the panel showing the real on-screen width
+  function showSizePreview(el) {
     const er = isEraser();
     const d = clamp(curWidth() * state.view.s, 2, 160);
     const dot = sizePreview.firstChild;
@@ -798,40 +799,50 @@
     dot.style.background = er ? 'transparent' : inkColor(curColor());
     dot.style.border = er ? '2px dashed #8e8e93' : '';
     sizePreview.style.background = boardDef().bg;
-    const r = szThumb.getBoundingClientRect();
+    const thumb = el.querySelector('.sz-thumb').getBoundingClientRect();
     const box = Math.max(d + 24, 56);
     sizePreview.style.width = sizePreview.style.height = box + 'px';
-    sizePreview.style.left = clamp(r.left + r.width / 2 - box / 2, 8, W - box - 8) + 'px';
-    sizePreview.style.bottom = (document.getElementById('tray').getBoundingClientRect().height + 6) + 'px';
+    sizePreview.style.left = clamp(thumb.left + thumb.width / 2 - box / 2, 8, W - box - 8) + 'px';
+    sizePreview.style.bottom = (H - popover.getBoundingClientRect().top + 10) + 'px';
     sizePreview.hidden = false;
   }
-  let szDrag = null, szHideTimer = 0;
-  function sizeFromPointer(e) {
-    const r = sizesEl.getBoundingClientRect();
-    const trackW = Math.max(1, r.width - SLIDER_PAD * 2);
-    setWidth(tToWidth(clamp((e.clientX - r.left - SLIDER_PAD) / trackW, 0, 1)));
-    showSizePreview();
+  let szHideTimer = 0;
+  function bindSizeSlider() {
+    const el = currentSlider();
+    if (!el) return;
+    let dragId = null;
+    const fromPointer = (e) => {
+      const r = el.getBoundingClientRect();
+      const trackW = Math.max(1, r.width - SLIDER_PAD * 2);
+      setWidth(tToWidth(clamp((e.clientX - r.left - SLIDER_PAD) / trackW, 0, 1)));
+      showSizePreview(el);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      clearTimeout(szHideTimer);
+      el.setPointerCapture(e.pointerId);
+      dragId = e.pointerId;
+      fromPointer(e);
+    });
+    el.addEventListener('pointermove', (e) => { if (dragId === e.pointerId) fromPointer(e); });
+    const end = (e) => {
+      if (dragId !== e.pointerId) return;
+      dragId = null;
+      szHideTimer = setTimeout(() => { sizePreview.hidden = true; }, 450);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setWidth(curWidth() * 1.15); }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setWidth(curWidth() / 1.15); }
+    });
+    renderSizes();
   }
-  sizesEl.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    closePopover();
-    clearTimeout(szHideTimer);
-    sizesEl.setPointerCapture(e.pointerId);
-    szDrag = e.pointerId;
-    sizeFromPointer(e);
-  });
-  sizesEl.addEventListener('pointermove', (e) => { if (szDrag === e.pointerId) sizeFromPointer(e); });
-  const szEnd = (e) => {
-    if (szDrag !== e.pointerId) return;
-    szDrag = null;
-    szHideTimer = setTimeout(() => { sizePreview.hidden = true; }, 450);
-  };
-  sizesEl.addEventListener('pointerup', szEnd);
-  sizesEl.addEventListener('pointercancel', szEnd);
-  sizesEl.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setWidth(curWidth() * 1.15); }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setWidth(curWidth() / 1.15); }
-  });
+
+  function openEraserPanel() {
+    openPopover('eraser', `<div class="pop-title">${t('eraser')}</div>` + sizeSliderHTML(), markersEl.children[ERASER], { cls: 'eraser-pop' });
+    bindSizeSlider();
+  }
 
   // ---------- Popovers ----------
   let backdrop = null;
@@ -875,16 +886,22 @@
     }
     html += `<label class="swatch custom${inPalette ? '' : ' selected'}" title="${t('customColor')}" aria-label="${t('customColor')}"><input type="color" value="${cur.length === 7 ? cur : '#000000'}"></label>`;
     html += '</div>';
+    html += sizeSliderHTML();
     const anchor = markersEl.children[i];
     openPopover('color', html, anchor);
     popover.dataset.marker = i;
-    popover.querySelectorAll('.swatch[data-c]').forEach(s => s.addEventListener('click', () => {
-      state.markers[i] = s.dataset.c;
-      closePopover(); renderTray(); save();
-    }));
+    bindSizeSlider();
+    // picking a color keeps the panel open so the size can be adjusted right after
+    const pick = (c) => {
+      state.markers[i] = c;
+      renderTray(); save();
+      popover.querySelectorAll('.swatch').forEach(s => s.classList.toggle('selected', s.dataset.c === c || (s.classList.contains('custom') && !PALETTE.includes(c))));
+      renderSizes();
+    };
+    popover.querySelectorAll('.swatch[data-c]').forEach(s => s.addEventListener('click', () => pick(s.dataset.c)));
     const input = popover.querySelector('input[type=color]');
-    input.addEventListener('input', () => { state.markers[i] = input.value; renderTray(); popover.dataset.marker = i; save(); });
-    input.addEventListener('change', () => { state.markers[i] = input.value; closePopover(); renderTray(); save(); });
+    input.addEventListener('input', () => pick(input.value));
+    input.addEventListener('change', () => pick(input.value));
   }
 
   function paperThumb(paperId, board) {
@@ -1032,7 +1049,6 @@
   function applyLanguage() {
     document.documentElement.lang = lang;
     $('#tray').setAttribute('aria-label', t('tools'));
-    $('#sizes').setAttribute('aria-label', t('penSizes'));
     for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-photo', 'insertPhoto'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-more', 'more']]) {
       $(id).setAttribute('aria-label', t(key));
       $(id).title = t(key);

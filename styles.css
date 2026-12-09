@@ -53,24 +53,24 @@ body.dark #tray { background: linear-gradient(to top, rgba(30,32,34,.85) 0%, rgb
 .marker svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.18)); }
 .marker .label { position: absolute; inset: 0; }
 
-#sizes {
-  position: relative; flex: 1 1 auto; min-width: 60px; max-width: 260px;
-  height: 56px; margin: 0 4px; cursor: pointer; touch-action: none; outline: none;
-}
+.pop-size { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--ui-line); }
+.size-slider { position: relative; height: 44px; cursor: pointer; touch-action: none; outline: none; }
+.eraser-pop { width: 220px; }
+.eraser-pop .pop-size { margin-top: 0; padding-top: 0; border-top: 0; }
 .sz-wedge {
   position: absolute; left: 12px; right: 12px; top: 50%; height: 16px; margin-top: -8px;
   clip-path: polygon(0 calc(50% - 1.5px), 100% 0, 100% 100%, 0 calc(50% + 1.5px));
   background: rgba(120,120,128,.32);
 }
-body.dark .sz-wedge { background: rgba(255,255,255,.22); }
+body.theme-dark .sz-wedge { background: rgba(255,255,255,.22); }
 .sz-fill { position: absolute; left: 12px; top: 0; bottom: 0; overflow: hidden; }
 .sz-fill .sz-wedge { left: 0; right: auto; }
 .sz-thumb {
   position: absolute; top: 50%; border-radius: 50%; transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 2.5px #fff, 0 1px 5px rgba(0,0,0,.35);
+  box-shadow: 0 0 0 2.5px var(--sheet), 0 1px 5px rgba(0,0,0,.35);
   pointer-events: none;
 }
-#sizes:focus-visible .sz-thumb { box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px var(--accent); }
+.size-slider:focus-visible .sz-thumb { box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px var(--accent); }
 .size-preview {
   position: fixed; z-index: 35; border-radius: 18px; pointer-events: none;
   display: grid; place-items: center;
