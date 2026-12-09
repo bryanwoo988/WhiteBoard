@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.13.1';
+  const VERSION = '1.14.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -77,7 +77,7 @@
       myBoards: '我的白板', newBoard: '新增白板', boardWord: '白板', deleteConfirm: '確定刪除？', rename: '重新命名', boardDeleted: '已刪除白板',
       laser: '雷射筆', hideTray: '隱藏工具列', showTray: '顯示工具列',
       highlighter: '螢光筆', lasso: '圈選', text: '文字', copy: '複製', deleted: '已刪除', nothingSelected: '沒有圈到筆跡',
-      selHint: '拖曳移動，拉角落或雙指縮放',
+      selHint: '拖曳移動，拉角落或雙指縮放', smaller: '縮小', bigger: '放大', textColorTip: '先選取字，只改那幾個字',
       shapeSnap: '形狀自動修正', shapeSnapSub: '畫完停住不放，自動變成直線、圓形、方形或三角形', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
@@ -86,7 +86,7 @@
         <li>灰色的是<b>橡皮擦</b>；黑色紅頭的是<b>雷射筆</b>（預設關閉），簡報時指東西用，軌跡幾秒後自動消失，不會留在白板上。</li>
         <li><b>螢光筆</b>是半透明的，畫在字上面字還是看得清楚；點兩下可以換顏色和粗細。</li>
         <li><b>圈選</b>（紫色那支）：用手指或觸控筆把筆跡圈起來，就能整組拖曳移動、拉角落或雙指縮放，也可以複製或刪除。點框外面完成。</li>
-        <li><b>文字</b>：選文字工具後點一下白板就能打字，點旁邊完成；點已有的文字可以修改，把字刪光就會移除。再點一次文字工具可以換顏色和大小。</li>
+        <li><b>文字</b>：選文字工具後點一下白板就能打字，點旁邊或「完成」結束；點已有的文字可以修改，把字刪光就會移除。打字時下面有<b>顏色和 A− / A+</b>：沒有選取時改整段的顏色，<b>先選取幾個字</b>再點顏色就只改那幾個字。</li>
         <li><b>形狀自動修正</b>：畫完<b>停住不放</b>半秒，會變成整齊的直線、圓形、方形或三角形。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
@@ -118,7 +118,7 @@
       myBoards: 'My Boards', newBoard: 'New Board', boardWord: 'Board', deleteConfirm: 'Delete?', rename: 'Rename', boardDeleted: 'Board deleted',
       laser: 'Laser Pointer', hideTray: 'Hide Toolbar', showTray: 'Show Toolbar',
       highlighter: 'Highlighter', lasso: 'Lasso', text: 'Text', copy: 'Copy', deleted: 'Deleted', nothingSelected: 'Nothing inside the loop',
-      selHint: 'Drag to move. Drag the corner or pinch to resize.',
+      selHint: 'Drag to move. Drag the corner or pinch to resize.', smaller: 'Smaller', bigger: 'Bigger', textColorTip: 'Select words to color just those',
       shapeSnap: 'Shape snapping', shapeSnapSub: 'Hold still at the end of a stroke to turn it into a line, circle, rectangle or triangle', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
@@ -127,7 +127,7 @@
         <li>The gray block is the <b>eraser</b>; the black one with a red tip is the <b>laser pointer</b> (off by default) for presenting — its trail fades after a moment and is never saved.</li>
         <li>The <b>highlighter</b> is see-through, so text under it stays readable. Tap it again to change its color and size.</li>
         <li><b>Lasso</b> (the purple one): draw a loop around some ink to move it, resize it (drag the corner or pinch), copy or delete it. Tap outside to finish.</li>
-        <li><b>Text</b>: pick the text tool and tap the board to type; tap elsewhere when done. Tap existing text to edit it — delete all of it to remove it. Tap the tool again for color and size.</li>
+        <li><b>Text</b>: pick the text tool and tap the board to type; tap elsewhere or Done when finished. Tap existing text to edit it — delete all of it to remove it. While typing, the bar has <b>colors and A− / A+</b>: with nothing selected a color changes the whole box; <b>select some words first</b> to color just those.</li>
         <li><b>Shape snapping</b>: at the end of a stroke, <b>hold still</b> for half a second and it becomes a clean line, circle, rectangle or triangle.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
@@ -444,13 +444,46 @@
     for (const l of lines) w = Math.max(w, measureCtx.measureText(l).width);
     return { x: st.p[0], y: st.p[1], w: Math.max(w, st.w * 0.3), h: lines.length * st.w * TEXT_LH };
   }
+  // Per-character colors are stored as runs: cs = [[length, color], ...].
+  function charColors(st) {
+    const text = String(st.T), out = new Array(text.length).fill(st.c);
+    if (Array.isArray(st.cs)) {
+      let i = 0;
+      for (const [n, c] of st.cs) { for (let k = 0; k < n && i < out.length; k++) out[i++] = c; }
+    }
+    return out;
+  }
+  function toRuns(colors) {
+    const runs = [];
+    for (const c of colors) {
+      if (runs.length && runs[runs.length - 1][1] === c) runs[runs.length - 1][0]++;
+      else runs.push([1, c]);
+    }
+    return runs;
+  }
   function drawText(ctx, st) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.fillStyle = inkColor(st.c);
     ctx.font = fontFor(st.w);
     ctx.textBaseline = 'top';
-    String(st.T).split('\n').forEach((line, i) => ctx.fillText(line, st.p[0], st.p[1] + st.w * (TEXT_LH - 1) / 2 + i * st.w * TEXT_LH));
+    const text = String(st.T);
+    const colors = st.cs ? charColors(st) : null;
+    let idx = 0;
+    text.split('\n').forEach((line, li) => {
+      const y = st.p[1] + st.w * (TEXT_LH - 1) / 2 + li * st.w * TEXT_LH;
+      if (!colors) { ctx.fillStyle = inkColor(st.c); ctx.fillText(line, st.p[0], y); }
+      else {
+        // draw each same-colored piece where the whole line would put it
+        let start = 0;
+        for (let k = 1; k <= line.length; k++) {
+          if (k < line.length && colors[idx + k] === colors[idx + start]) continue;
+          ctx.fillStyle = inkColor(colors[idx + start]);
+          ctx.fillText(line.slice(start, k), st.p[0] + ctx.measureText(line.slice(0, start)).width, y);
+          start = k;
+        }
+      }
+      idx += line.length + 1;
+    });
   }
   // world-space bounding box of any stroke or text
   function itemBounds(st) {
@@ -1017,6 +1050,7 @@
     }
     return null;
   }
+  const TEXT_COLORS = ['#111111', '#1f4fe0', '#e02424', '#16a34a', '#f59e0b', '#7c3aed', '#ec4899', '#8e8e93'];
   function openTextEditor(existing, sx, sy) {
     commitText();
     closePopover();
@@ -1032,6 +1066,10 @@
     const top = item.p[1] * v.s + v.y;
     let restoreView = null;
     if (top > H * 0.42) { restoreView = { ...v }; state.view = { ...v, y: v.y - (top - Math.max(70, H * 0.22)) }; }
+    // The textarea handles typing, the caret and selection; its own text is invisible.
+    // A mirror underneath shows the real colors with the same layout.
+    const mirror = document.createElement('div');
+    mirror.className = 'text-mirror';
     const ta = document.createElement('textarea');
     ta.className = 'text-edit';
     ta.value = item.T;
@@ -1039,63 +1077,165 @@
     ta.spellcheck = false;
     ta.setAttribute('autocapitalize', 'off');
     ta.setAttribute('aria-label', t('text'));
-    textEdit = { item, isNew: !existing, before: existing ? existing.T : null, ta, restoreView };
+    const bar = buildTextBar();
+    textEdit = {
+      item, isNew: !existing, ta, mirror, bar, restoreView,
+      before: existing ? { T: existing.T, c: existing.c, cs: existing.cs, w: existing.w } : null,
+      colors: charColors(item), prev: item.T, typing: item.c,
+    };
+    document.body.append(mirror, ta, bar);
     layoutTextEditor();
-    document.body.appendChild(ta);
     renderAll();
-    ta.addEventListener('input', layoutTextEditor);
+    ta.addEventListener('input', onTextInput);
     ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') commitText(); });
+    ta.addEventListener('select', updateTextBar);
+    document.addEventListener('selectionchange', updateTextBar);
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(ta.value.length, ta.value.length);
     layoutTextEditor();
+    placeTextBar();
   }
+  // keep each character's color while text is typed or deleted
+  function onTextInput() {
+    const E = textEdit;
+    const old = E.prev, now = E.ta.value;
+    let p = 0;
+    while (p < old.length && p < now.length && old[p] === now[p]) p++;
+    let q = 0;
+    while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
+    // new characters take the color of the text just before them (or the chosen color)
+    const fill = E.typing;
+    E.colors = [...E.colors.slice(0, p), ...new Array(now.length - p - q).fill(fill), ...E.colors.slice(old.length - q)];
+    E.prev = now;
+    layoutTextEditor();
+  }
+  function buildTextBar() {
+    const bar = document.createElement('div');
+    bar.className = 'text-bar';
+    bar.innerHTML = `<div class="tb-colors">${TEXT_COLORS.map(c => `<button class="tb-color" data-c="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>
+      <div class="tb-tools">
+        <button class="tb-size" data-size="-1" aria-label="${t('smaller')}">A−</button>
+        <span class="tb-size-val"></span>
+        <button class="tb-size big" data-size="1" aria-label="${t('bigger')}">A+</button>
+        <span class="tb-tip">${t('textColorTip')}</span>
+        <button class="pill primary tb-done" data-done>${t('done')}</button>
+      </div>`;
+    // keep the keyboard and the text selection while these are tapped
+    bar.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    bar.addEventListener('mousedown', (e) => e.preventDefault());
+    bar.addEventListener('pointerup', (e) => {
+      const b = e.target.closest('button');
+      if (!b || !textEdit) return;
+      if (b.dataset.c) setTextColor(b.dataset.c);
+      else if (b.dataset.size) setTextSize(+b.dataset.size);
+      else if (b.hasAttribute('data-done')) commitText();
+    });
+    return bar;
+  }
+  function setTextColor(c) {
+    const E = textEdit, ta = E.ta;
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    if (a !== b) {
+      // only the selected characters
+      for (let i = a; i < b; i++) E.colors[i] = c;
+      ta.setSelectionRange(a, b);
+    } else {
+      // nothing selected: the whole box, and what is typed next
+      E.colors.fill(c);
+      E.item.c = c;
+      E.typing = c;
+      state.textColor = c;
+      renderTray();
+    }
+    layoutTextEditor();
+  }
+  function setTextSize(dir) {
+    const E = textEdit;
+    E.item.w = r1(clamp(E.item.w * (dir > 0 ? 1.2 : 1 / 1.2), 8, 300));
+    state.textSize = clamp(E.item.w, TEXT_RANGE[0], TEXT_RANGE[1]);
+    layoutTextEditor();
+  }
+  function updateTextBar() {
+    if (!textEdit) return;
+    const E = textEdit, ta = E.ta;
+    const i = ta.selectionStart !== ta.selectionEnd ? ta.selectionStart : Math.max(0, ta.selectionStart - 1);
+    const cur = (E.colors[i] || E.typing || '').toLowerCase();
+    E.bar.querySelectorAll('.tb-color').forEach(b => b.classList.toggle('selected', b.dataset.c === cur));
+    E.bar.querySelector('.tb-size-val').textContent = Math.round(E.item.w);
+  }
+  function placeTextBar() {
+    if (!textEdit) return;
+    const bar = textEdit.bar;
+    const vp = window.visualViewport;
+    const vTop = vp ? vp.offsetTop : 0, vH = vp ? vp.height : window.innerHeight;
+    bar.style.top = Math.max(vTop + 8, vTop + vH - bar.offsetHeight - 8) + 'px';
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', placeTextBar); window.visualViewport.addEventListener('scroll', placeTextBar); }
   function layoutTextEditor() {
     if (!textEdit) return;
-    const { item, ta } = textEdit;
+    const { item, ta, mirror } = textEdit;
     const v = state.view, fs = item.w * v.s;
-    ta.style.left = (item.p[0] * v.s + v.x) + 'px';
-    ta.style.top = (item.p[1] * v.s + v.y) + 'px';
-    ta.style.fontSize = fs + 'px';
-    ta.style.color = inkColor(item.c);
-    // grow with the text
     measureCtx.font = fontFor(fs);
     const lines = ta.value.split('\n');
     let mw = 0;
     for (const l of lines) mw = Math.max(mw, measureCtx.measureText(l).width);
-    ta.style.width = Math.min(W - 16, Math.max(fs * 2, mw + fs * 0.8)) + 'px';
-    ta.style.height = (lines.length * fs * TEXT_LH) + 'px';
+    const box = {
+      left: (item.p[0] * v.s + v.x) + 'px', top: (item.p[1] * v.s + v.y) + 'px', fontSize: fs + 'px',
+      width: Math.min(W - 16, Math.max(fs * 2, mw + fs * 0.8)) + 'px', height: (lines.length * fs * TEXT_LH) + 'px',
+    };
+    Object.assign(ta.style, box);
+    Object.assign(mirror.style, box);
+    // colored copy of the text
+    const text = ta.value, colors = textEdit.colors;
+    let html = '', start = 0;
+    for (let k = 1; k <= text.length; k++) {
+      if (k < text.length && colors[k] === colors[start]) continue;
+      html += `<span style="color:${inkColor(colors[start] || item.c)}">${escapeHTML(text.slice(start, k))}</span>`;
+      start = k;
+    }
+    mirror.innerHTML = html;
+    ta.style.caretColor = inkColor(textEdit.typing) === '#ffffff' ? '#fff' : 'var(--accent)';
+    updateTextBar();
   }
   function commitText() {
     if (!textEdit) return;
-    const { item, isNew, before, ta, restoreView } = textEdit;
+    const E = textEdit;
+    const { item, isNew, before, ta, restoreView } = E;
     textEdit = null;
-    ta.remove();
+    ta.remove(); E.mirror.remove(); E.bar.remove();
+    document.removeEventListener('selectionchange', updateTextBar);
     window.scrollTo(0, 0);
     if (restoreView) state.view = restoreView;
+    // trailing spaces and blank lines go
     const text = ta.value.replace(/\s+$/, '');
+    const colors = E.colors.slice(0, text.length);
+    const runs = toRuns(colors);
+    const after = { T: text, c: runs.length ? runs[0][1] : item.c, cs: runs.length > 1 ? runs : undefined, w: item.w };
     if (isNew) {
       if (text) {
-        item.T = text;
+        Object.assign(item, after);
+        if (!item.cs) delete item.cs;
         state.strokes.push(item);
         pushAction({ type: 'add', stroke: item });
       }
     } else if (!text) {
+      Object.assign(item, before);
       const index = state.strokes.indexOf(item);
       if (index >= 0) {
         state.strokes.splice(index, 1);
         pushAction({ type: 'multi-del', items: [{ stroke: item, index }] });
       }
-    } else if (text !== before) {
-      item.T = text;
-      pushAction({ type: 'edit', changes: [{ stroke: item, before: { T: before }, after: { T: text } }] });
-    }
+    } else if (JSON.stringify(after) !== JSON.stringify(before)) {
+      Object.assign(item, after);
+      pushAction({ type: 'edit', changes: [{ stroke: item, before, after }] });
+    } else Object.assign(item, before);
     renderAll(); save();
   }
   // The mouse events a browser sends after a tap would take focus away from the new text box.
   inkCv.addEventListener('mousedown', (e) => { if (textEdit) e.preventDefault(); });
   // Touching anything else finishes the text (iOS doesn't always blur on taps).
   document.addEventListener('pointerdown', (e) => {
-    if (!textEdit || e.target === textEdit.ta) return;
+    if (!textEdit || e.target === textEdit.ta || textEdit.bar.contains(e.target)) return;
     const onBoard = e.target === inkCv;
     commitText();
     if (onBoard) e.stopPropagation(); // this touch only closes the text box

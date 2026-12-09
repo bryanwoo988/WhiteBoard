@@ -388,5 +388,26 @@ body.tray-hidden .toast { bottom: calc(72px + var(--safe-b)); }
   font-weight: 500; line-height: 1.25; white-space: pre; caret-color: var(--accent);
   outline: 1.5px dashed var(--accent); outline-offset: 4px; border-radius: 2px;
   -webkit-user-select: text; user-select: text;
+  color: transparent; -webkit-text-fill-color: transparent; /* the mirror shows the colored text */
 }
+.text-mirror {
+  position: fixed; z-index: 14; margin: 0; padding: 0; pointer-events: none; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+  font-weight: 500; line-height: 1.25; white-space: pre;
+}
+.text-bar {
+  position: fixed; left: 8px; right: 8px; top: 0; z-index: 60; margin: 0 auto; max-width: 440px;
+  background: var(--sheet); color: var(--ui); border-radius: 16px; padding: 10px 12px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08);
+  display: flex; flex-direction: column; gap: 10px; touch-action: manipulation;
+}
+.tb-colors { display: flex; justify-content: space-between; gap: 6px; }
+.tb-color { appearance: none; border: 0; padding: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.tb-color.selected { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ui); }
+.tb-tools { display: flex; align-items: center; gap: 6px; }
+.tb-size { appearance: none; border: 0; background: rgba(120,120,128,.16); color: var(--ui); font: inherit; font-weight: 700; font-size: 14px; width: 40px; height: 34px; border-radius: 10px; cursor: pointer; }
+.tb-size.big { font-size: 18px; }
+.tb-size-val { min-width: 28px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ui-muted); }
+.tb-tip { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--ui-muted); line-height: 1.25; padding: 0 4px; }
+.text-bar .tb-done { flex: 0 0 auto; padding: 8px 16px; font-size: 15px; }
 .size-preview .size-text { border-radius: 0; font-weight: 500; line-height: 1; white-space: nowrap; }
