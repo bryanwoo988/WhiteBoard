@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.2.2';
+  const VERSION = '1.3.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -55,7 +55,7 @@
       undo: '復原', redo: '重做', tapReset: '點此重設', pen: '筆', eraser: '橡皮擦',
       thin: '細', medium: '中', thick: '粗', customColor: '自訂顏色', boardColor: '白板顏色',
       shareBoard: '分享白板', exportImage: '匯出圖片', showAll: '顯示全部內容', saveFile: '儲存白板檔案', openFile: '開啟白板檔案',
-      settings: '設定', help: '使用說明', install: '安裝 App', language: '語言',
+      settings: '設定', help: '使用說明', install: '安裝 App', language: '語言', appearance: '外觀', a_light: '淺色', a_dark: '深色', a_system: '跟隨系統',
       penOnly: '觸控筆模式', penOnlySub: '只有觸控筆能畫，手指用來移動與縮放',
       penOnlyOn: '觸控筆模式：手指只能移動畫面', penOnlyOff: '手指也可以畫圖',
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
@@ -82,7 +82,7 @@
       undo: 'Undo', redo: 'Redo', tapReset: 'tap to reset', pen: 'Pen', eraser: 'Eraser',
       thin: 'Thin', medium: 'Medium', thick: 'Thick', customColor: 'Custom color', boardColor: 'Board color',
       shareBoard: 'Share Board', exportImage: 'Export Image', showAll: 'Show All', saveFile: 'Save Board File', openFile: 'Open Board File',
-      settings: 'Settings', help: 'Help', install: 'Install App', language: 'Language',
+      settings: 'Settings', help: 'Help', install: 'Install App', language: 'Language', appearance: 'Appearance', a_light: 'Light', a_dark: 'Dark', a_system: 'System',
       penOnly: 'Stylus mode', penOnlySub: 'Only a stylus draws; fingers pan and zoom',
       penOnlyOn: 'Stylus mode: fingers only move the board', penOnlyOff: 'Fingers can draw again',
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
@@ -120,9 +120,10 @@
     tool: 0,
     penSize: 1,
     eraserSize: 1,
-    board: 'white',
+    board: 'white',      // board used in light mode
+    darkBoard: 'slate',  // board used in dark mode
     paper: 'plain',
-    settings: { penOnly: false, pressure: true, twoFingerUndo: true },
+    settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light' },
     lang: null, // null = follow device language
     strokes: [],
     view: { x: 0, y: 0, s: 1 },
@@ -158,6 +159,7 @@
       if (typeof d.penSize === 'number') state.penSize = d.penSize;
       if (typeof d.eraserSize === 'number') state.eraserSize = d.eraserSize;
       if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
+      if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
       if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
       if (d.settings) Object.assign(state.settings, d.settings);
       if (d.lang && I18N[d.lang]) { state.lang = d.lang; lang = d.lang; }
@@ -182,7 +184,19 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
   // ---------- Helpers ----------
-  const boardDef = () => BOARDS.find(b => b.id === state.board) || BOARDS[0];
+  const systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const isDarkMode = () => state.settings.appearance === 'dark' ||
+    (state.settings.appearance === 'system' && !!(systemDark && systemDark.matches));
+  const boardKey = () => isDarkMode() ? 'darkBoard' : 'board';
+  const boardDef = () => BOARDS.find(b => b.id === state[boardKey()]) || BOARDS[0];
+  // Black ink would vanish on a dark board (and white on a light one), so swap
+  // them when drawing. Stored colors never change.
+  function inkColor(c) {
+    if (!c) return c;
+    const l = luminance(c);
+    if (boardDef().dark) return l < 0.15 ? '#f4f4f5' : c;
+    return l > 0.92 ? '#111111' : c;
+  }
   const isEraser = () => state.tool === ERASER;
   const curColor = () => isEraser() ? null : state.markers[state.tool];
   const curWidth = () => isEraser() ? ERASER_SIZES[state.eraserSize] : PEN_SIZES[state.penSize];
@@ -293,7 +307,7 @@
     const n = p.length / 2;
     if (!n) return;
     ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = ctx.fillStyle = st.e ? '#000' : st.c;
+    ctx.strokeStyle = ctx.fillStyle = st.e ? '#000' : inkColor(st.c);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (n === 1) {
@@ -322,7 +336,7 @@
     const p = st.p;
     const n = p.length / 2;
     ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = st.e ? '#000' : st.c;
+    ctx.strokeStyle = st.e ? '#000' : inkColor(st.c);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = strokeWidthAt(st, i);
@@ -662,7 +676,7 @@
       b.className = 'marker' + (state.tool === i ? ' active' : '');
       b.setAttribute('aria-label', t('pen') + ' ' + (i + 1));
       b.setAttribute('aria-pressed', state.tool === i);
-      b.innerHTML = markerSVG(c, state.tool === i);
+      b.innerHTML = markerSVG(inkColor(c), state.tool === i);
       attachMarkerHandlers(b, i);
       markersEl.appendChild(b);
     });
@@ -718,7 +732,7 @@
   function renderSizes() {
     sizesEl.innerHTML = '';
     const er = isEraser();
-    const color = er ? '#8e8e93' : curColor();
+    const color = er ? '#8e8e93' : inkColor(curColor());
     const visual = er ? [8, 13, 19] : [5, 9, 14];
     const idx = er ? state.eraserSize : state.penSize;
     const names = [t('thin'), t('medium'), t('thick')];
@@ -810,7 +824,7 @@
     let html = `<div class="pop-title">${t('paper')}</div><div class="papers">`;
     for (const p of PAPERS) html += `<button class="paper-opt${p.id === state.paper ? ' selected' : ''}" data-p="${p.id}"><span class="thumb"></span>${t(p.name)}</button>`;
     html += `</div><div class="pop-title">${t('boardColor')}</div><div class="boards">`;
-    for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state.board ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${t(b.name)}" title="${t(b.name)}"></button>`;
+    for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state[boardKey()] ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${t(b.name)}" title="${t(b.name)}"></button>`;
     html += '</div>';
     openPopover('paper', html, $('#btn-paper'));
     popover.querySelectorAll('.paper-opt').forEach(btn => {
@@ -823,23 +837,15 @@
   }
 
   function setBoard(id) {
-    const prev = boardDef();
-    state.board = id;
-    const b = boardDef();
-    // swap black/white ink on the first marker when switching light <-> dark so it stays visible
-    if (prev.dark !== b.dark) {
-      state.markers = state.markers.map(c => {
-        if (b.dark && luminance(c) < 0.12) return '#ffffff';
-        if (!b.dark && luminance(c) > 0.95) return '#111111';
-        return c;
-      });
-    }
+    state[boardKey()] = id;
     applyTheme();
     renderTray(); renderAll(); save();
   }
   function applyTheme() {
     const b = boardDef();
     document.body.classList.toggle('dark', b.dark);
+    document.body.classList.toggle('theme-dark', isDarkMode());
+    document.documentElement.style.colorScheme = isDarkMode() ? 'dark' : 'light';
     document.body.style.background = b.bg;
     document.querySelector('meta[name=theme-color]').setAttribute('content', b.bg);
   }
@@ -904,16 +910,31 @@
       ${row('penOnly', t('penOnly'), t('penOnlySub'))}
       ${row('pressure', t('pressure'), t('pressureSub'))}
       ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
+      <div class="toggle-row"><span>${t('appearance')}</span><span class="seg">${['light', 'dark', 'system'].map(m => `<button data-appearance="${m}" class="${m === state.settings.appearance ? 'on' : ''}">${t('a_' + m)}</button>`).join('')}</span></div>
       <div class="toggle-row"><span>${t('language')}</span><span class="seg">${LANGS.map(l => `<button data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.label}</button>`).join('')}</span></div>`;
     openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
       state.settings[inp.dataset.k] = inp.checked; renderPenOnly(); save();
     }));
+    popover.querySelectorAll('[data-appearance]').forEach(b => b.addEventListener('click', () => {
+      setAppearance(b.dataset.appearance);
+      openSettings();
+    }));
     popover.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
       setLang(b.dataset.lang);
       openSettings();
     }));
+  }
+
+  function setAppearance(mode) {
+    state.settings.appearance = mode;
+    applyTheme(); renderTray(); renderAll(); save();
+  }
+  if (systemDark) {
+    const onSystemChange = () => { if (state.settings.appearance === 'system') { applyTheme(); renderTray(); renderAll(); } };
+    if (systemDark.addEventListener) systemDark.addEventListener('change', onSystemChange);
+    else if (systemDark.addListener) systemDark.addListener(onSystemChange);
   }
 
   function setLang(id) {
@@ -1022,7 +1043,7 @@
   }
 
   function saveFile() {
-    const data = { app: 'whiteboard', version: 1, board: state.board, paper: state.paper, strokes: state.strokes };
+    const data = { app: 'whiteboard', version: 1, board: state.board, darkBoard: state.darkBoard, paper: state.paper, strokes: state.strokes };
     download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `whiteboard-${fileStamp()}.whiteboard.json`);
   }
   function openFile() {
@@ -1036,6 +1057,7 @@
         pushAction({ type: 'clear', strokes: state.strokes });
         state.strokes = d.strokes.filter(s => s && Array.isArray(s.p));
         if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
+        if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
         if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
         applyTheme(); renderTray(); fitContent(); renderAll(); save();
         toast(t('opened'), t('undo'), undo);
