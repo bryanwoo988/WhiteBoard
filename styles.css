@@ -77,20 +77,20 @@ body.dark .icon-btn.toggle.on { color: #fff; }
 body.dark .icon-btn { color: #c7c7cc; }
 
 @media (max-width: 430px) {
-  #tray { gap: 4px; padding-left: calc(6px + var(--safe-l)); padding-right: calc(4px + var(--safe-r)); }
-  .marker { width: 28px; }
-  #markers { gap: 3px; }
-  .size { width: 30px; height: 36px; }
-  .icon-btn { width: 36px; }
-  .icon-btn svg { width: 25px; height: 25px; }
+  #tray { gap: 3px; padding-left: calc(6px + var(--safe-l)); padding-right: calc(4px + var(--safe-r)); }
+  .marker { width: 26px; }
+  #markers { gap: 2px; }
+  .size { width: 28px; height: 36px; }
+  .icon-btn { width: 32px; }
+  .actions, #sizes { gap: 0; }
+  .icon-btn svg { width: 24px; height: 24px; }
 }
 @media (max-width: 360px) {
   #tray { gap: 2px; padding-left: calc(4px + var(--safe-l)); padding-right: calc(2px + var(--safe-r)); }
-  .marker { width: 24px; }
-  #markers { gap: 2px; }
-  .size { width: 24px; }
-  .icon-btn { width: 30px; }
-  .icon-btn svg { width: 23px; height: 23px; }
+  .marker { width: 22px; }
+  .size { width: 22px; }
+  .icon-btn { width: 28px; }
+  .icon-btn svg { width: 22px; height: 22px; }
 }
 
 /* ---------- Popover / sheets ---------- */
@@ -206,3 +206,35 @@ body.theme-dark .paper-opt canvas { border-color: rgba(255,255,255,.14); }
 body.theme-dark .swatch.selected { box-shadow: 0 0 0 2.5px var(--sheet), 0 0 0 4.5px var(--ui); }
 body.theme-dark .toast { background: rgba(72,72,74,.95); }
 body.theme-dark .zoom-badge { background: rgba(72,72,74,.9); }
+
+/* ---------- Save-as-photo sheet (iOS) ---------- */
+.photo-sheet {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + var(--safe-b));
+  animation: fade .15s ease-out;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.photo-card {
+  background: var(--sheet); color: var(--ui); border-radius: 22px;
+  padding: 14px; width: min(520px, 100%);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.35);
+}
+.photo-card img {
+  display: block; max-width: 100%; max-height: 62vh; border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.1);
+  /* allow the iOS "Save to Photos" long-press menu */
+  -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto;
+  touch-action: auto;
+}
+.photo-hint { margin: 0; font-size: 15px; text-align: center; color: var(--ui); }
+.photo-actions { display: flex; gap: 10px; width: 100%; }
+.pill {
+  appearance: none; border: 0; cursor: pointer; flex: 1;
+  font: inherit; font-size: 16px; font-weight: 600;
+  padding: 12px 16px; border-radius: 14px;
+  background: rgba(120,120,128,.16); color: var(--ui);
+}
+.pill.primary { background: var(--accent); color: #fff; }

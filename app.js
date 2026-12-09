@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -54,13 +54,14 @@
       storageFull: '儲存空間已滿，無法自動儲存', alreadyEmpty: '白板已經是空的', cleared: '白板已清除',
       undo: '復原', redo: '重做', tapReset: '點此重設', pen: '筆', eraser: '橡皮擦',
       thin: '細', medium: '中', thick: '粗', customColor: '自訂顏色', boardColor: '白板顏色',
-      shareBoard: '分享白板', exportImage: '匯出圖片', showAll: '顯示全部內容', saveFile: '儲存白板檔案', openFile: '開啟白板檔案',
+      shareBoard: '分享白板', exportImage: '存成照片', showAll: '顯示全部內容', saveFile: '儲存白板檔案', openFile: '開啟白板檔案',
       settings: '設定', help: '使用說明', install: '安裝 App', language: '語言', appearance: '外觀', a_light: '淺色', a_dark: '深色', a_system: '跟隨系統',
       penOnly: '觸控筆模式', penOnlySub: '只有觸控筆能畫，手指用來移動與縮放',
       penOnlyOn: '觸控筆模式：手指只能移動畫面', penOnlyOff: '手指也可以畫圖',
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
-      exported: '圖片已匯出', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      exported: '圖片已下載',
+      savePhoto: '存成照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
@@ -69,6 +70,7 @@
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
+        <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
       </ul>
@@ -81,13 +83,14 @@
       storageFull: 'Storage is full — autosave failed', alreadyEmpty: 'The board is already empty', cleared: 'Board cleared',
       undo: 'Undo', redo: 'Redo', tapReset: 'tap to reset', pen: 'Pen', eraser: 'Eraser',
       thin: 'Thin', medium: 'Medium', thick: 'Thick', customColor: 'Custom color', boardColor: 'Board color',
-      shareBoard: 'Share Board', exportImage: 'Export Image', showAll: 'Show All', saveFile: 'Save Board File', openFile: 'Open Board File',
+      shareBoard: 'Share Board', exportImage: 'Save as Photo', showAll: 'Show All', saveFile: 'Save Board File', openFile: 'Open Board File',
       settings: 'Settings', help: 'Help', install: 'Install App', language: 'Language', appearance: 'Appearance', a_light: 'Light', a_dark: 'Dark', a_system: 'System',
       penOnly: 'Stylus mode', penOnlySub: 'Only a stylus draws; fingers pan and zoom',
       penOnlyOn: 'Stylus mode: fingers only move the board', penOnlyOff: 'Fingers can draw again',
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
-      exported: 'Image exported', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      exported: 'Image downloaded',
+      savePhoto: 'Save as Photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
@@ -96,6 +99,7 @@
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
+        <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
       </ul>
@@ -627,7 +631,7 @@
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
     if (e.key === '[') setSize(-1, true);
     if (e.key === ']') setSize(1, true);
-    if (e.key === 'Escape') closePopover();
+    if (e.key === 'Escape') { closePopover(); closePhotoSheet(); }
   });
   window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; inkCv.style.cursor = ''; } });
 
@@ -948,7 +952,7 @@
     document.documentElement.lang = lang;
     $('#tray').setAttribute('aria-label', t('tools'));
     $('#sizes').setAttribute('aria-label', t('penSizes'));
-    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
+    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
       $(id).setAttribute('aria-label', t(key));
       $(id).title = t(key);
     }
@@ -964,6 +968,7 @@
   }
 
   $('#btn-penonly').addEventListener('click', () => { closePopover(); togglePenOnly(); });
+  $('#btn-save').addEventListener('click', () => { closePopover(); exportImage(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
   $('#btn-paper').addEventListener('click', () => popover.dataset.kind === 'paper' ? closePopover() : openPaperPicker());
   $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help'].includes(popover.dataset.kind) ? closePopover() : openMenu());
@@ -1024,10 +1029,50 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   async function exportImage() {
     const blob = await renderImage();
-    download(blob, `whiteboard-${fileStamp()}.png`);
+    const name = `whiteboard-${fileStamp()}.png`;
+    // iOS web apps can't write to Photos directly, and downloading opens a
+    // separate preview page. Show the picture in place instead: touch and
+    // hold it to save it to Photos.
+    if (isIOS) { openPhotoSheet(blob, name); return; }
+    download(blob, name);
     toast(t('exported'));
+  }
+
+  function openPhotoSheet(blob, name) {
+    closePhotoSheet();
+    const sheet = document.createElement('div');
+    sheet.className = 'photo-sheet';
+    sheet.id = 'photo-sheet';
+    sheet.innerHTML = `<div class="photo-card">
+        <img alt="${t('savePhoto')}">
+        <p class="photo-hint">${t('photoHint')}</p>
+        <div class="photo-actions">
+          <button class="pill" data-act="share">${t('shareDots')}</button>
+          <button class="pill primary" data-act="done">${t('done')}</button>
+        </div>
+      </div>`;
+    const reader = new FileReader();
+    reader.onload = () => { sheet.querySelector('img').src = reader.result; };
+    reader.readAsDataURL(blob);
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) closePhotoSheet(); });
+    sheet.querySelector('[data-act="done"]').addEventListener('click', closePhotoSheet);
+    sheet.querySelector('[data-act="share"]').addEventListener('click', async () => {
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); }
+        catch (e) { if (e.name !== 'AbortError') toast(t('shareFailed')); }
+      } else download(blob, name);
+    });
+    document.body.appendChild(sheet);
+  }
+  function closePhotoSheet() {
+    const el = document.getElementById('photo-sheet');
+    if (el) el.remove();
   }
 
   async function shareBoard() {
