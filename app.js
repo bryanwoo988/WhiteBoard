@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -51,7 +51,7 @@
   ];
   const I18N = {
     'zh-Hant': {
-      tools: '工具', penSizes: '筆尖大小', clearBoard: '清除白板', paper: '紙張', more: '更多', paperBoard: '紙張與白板顏色',
+      tools: '工具', penSizes: '筆尖大小', clearBoard: '清除白板', paper: '紙張', more: '更多', paperBoard: '紙張與白板顏色', toolbarEdit: '工具列', toolbarEditSub: '選擇要顯示的工具和順序', drawTools: '筆和工具', trayButtons: '按鈕', moveUp: '上移', moveDown: '下移', moreAlways: '「⋯ 更多」一定會顯示。關掉的按鈕可以在「更多」裡找到。', on: '開', off: '關', resetToolbar: '恢復預設',
       b_white: '白色', b_cream: '米色', b_mint: '淡綠', b_sky: '淡藍', b_slate: '石板', b_chalk: '黑板', b_black: '黑色',
       p_plain: '空白', p_grid: '方格', p_dots: '點陣', p_lined: '橫線', p_iso: '等角', p_staff: '五線譜',
       storageFull: '儲存空間已滿，無法自動儲存', alreadyEmpty: '白板已經是空的', cleared: '白板已清除',
@@ -72,7 +72,7 @@
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
         <li>面板下面的<b>粗細滑桿</b>左右拉動調整粗細；再點一次已選的橡皮擦也能調它的大小。</li>
-        <li>灰色的是<b>橡皮擦</b>；黑色紅頭的是<b>雷射筆</b>，簡報時指東西用，軌跡幾秒後自動消失，不會留在白板上。</li>
+        <li>灰色的是<b>橡皮擦</b>；黑色紅頭的是<b>雷射筆</b>（預設關閉），簡報時指東西用，軌跡幾秒後自動消失，不會留在白板上。</li>
         <li><b>形狀自動修正</b>：畫完<b>停住不放</b>半秒，會變成整齊的直線、圓形、方形或三角形。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
@@ -81,12 +81,13 @@
         <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>「更多」裡的<b>我的白板</b>可以新增、切換、改名和刪除多個白板；<b>隱藏工具列</b>適合簡報，按右下角的按鈕再叫回來。</li>
+        <li>在「設定 → 工具列」可以選擇要顯示哪些筆和按鈕、調整順序；暫時用不到的可以關掉，之後再打開。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
       </ul>
       <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、L 雷射筆、H 隱藏工具列、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
     },
     en: {
-      tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More', paperBoard: 'Paper & Board Color',
+      tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More', paperBoard: 'Paper & Board Color', toolbarEdit: 'Toolbar', toolbarEditSub: 'Choose which tools show and their order', drawTools: 'Pens & tools', trayButtons: 'Buttons', moveUp: 'Move up', moveDown: 'Move down', moreAlways: '“⋯ More” always shows. Buttons you turn off are in the More menu.', on: 'On', off: 'Off', resetToolbar: 'Reset to default',
       b_white: 'White', b_cream: 'Cream', b_mint: 'Mint', b_sky: 'Sky', b_slate: 'Slate', b_chalk: 'Chalkboard', b_black: 'Black',
       p_plain: 'Plain', p_grid: 'Grid', p_dots: 'Dots', p_lined: 'Lined', p_iso: 'Isometric', p_staff: 'Music staff',
       storageFull: 'Storage is full — autosave failed', alreadyEmpty: 'The board is already empty', cleared: 'Board cleared',
@@ -107,7 +108,7 @@
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
         <li>Drag the <b>size slider</b> at the bottom of that panel to set the size; tap the selected eraser again to size it too.</li>
-        <li>The gray block is the <b>eraser</b>; the black one with a red tip is the <b>laser pointer</b> for presenting — its trail fades after a moment and is never saved.</li>
+        <li>The gray block is the <b>eraser</b>; the black one with a red tip is the <b>laser pointer</b> (off by default) for presenting — its trail fades after a moment and is never saved.</li>
         <li><b>Shape snapping</b>: at the end of a stroke, <b>hold still</b> for half a second and it becomes a clean line, circle, rectangle or triangle.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
@@ -116,6 +117,7 @@
         <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li><b>My Boards</b> in the More menu lets you create, switch, rename and delete boards. <b>Hide Toolbar</b> is handy for presenting — tap the button at the bottom right to bring it back.</li>
+        <li>In <b>Settings → Toolbar</b> you choose which pens and buttons show and in what order — turn off what you don't need and bring it back any time.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
       </ul>
       <p style="color:var(--ui-muted);font-size:13px;margin:0">Keyboard: 1–3 pens, P stylus mode, E eraser, L laser, H hide toolbar, [ ] size, ⌘/Ctrl+Z undo, Space+drag to pan, ⌘/Ctrl+0 reset zoom.</p>`,
@@ -133,6 +135,28 @@
   let lang = detectLang();
   const t = (k) => (I18N[lang] && I18N[lang][k]) ?? I18N.en[k] ?? k;
 
+  // Toolbar layout: which tools/buttons show and in what order.
+  const TRAY_TOOLS = ['p0', 'p1', 'p2', 'eraser', 'laser'];
+  const TRAY_BUTTONS = ['penonly', 'photo', 'save', 'clear'];
+  function defaultToolbar() { return { tools: TRAY_TOOLS.slice(), buttons: TRAY_BUTTONS.slice(), off: ['laser'] }; }
+  function cleanToolbar(tb) {
+    const d = defaultToolbar();
+    if (!tb || typeof tb !== 'object') return d;
+    const pick = (list, all) => {
+      const out = (Array.isArray(list) ? list : []).filter((x, i, a) => all.includes(x) && a.indexOf(x) === i);
+      for (const x of all) if (!out.includes(x)) out.push(x);
+      return out;
+    };
+    const off = (Array.isArray(tb.off) ? tb.off : d.off).filter((x, i, a) => (TRAY_TOOLS.includes(x) || TRAY_BUTTONS.includes(x)) && a.indexOf(x) === i);
+    // at least one pen always stays
+    if (['p0', 'p1', 'p2'].every(p => off.includes(p))) off.splice(off.indexOf('p0'), 1);
+    return { tools: pick(tb.tools, TRAY_TOOLS), buttons: pick(tb.buttons, TRAY_BUTTONS), off };
+  }
+  const toolIndex = (id) => id === 'eraser' ? ERASER : id === 'laser' ? LASER : +id.slice(1);
+  const toolId = (i) => i === ERASER ? 'eraser' : i === LASER ? 'laser' : 'p' + i;
+  const isShown = (id) => !state.toolbar.off.includes(id);
+  const isPenId = (id) => /^p\d$/.test(id);
+
   // ---------- State ----------
   const state = {
     markers: DEFAULT_MARKERS.slice(),
@@ -149,6 +173,7 @@
     view: { x: 0, y: 0, s: 1 },
     boards: [],   // [{id, name, updated}] — each board's content is stored under its own key
     current: null,
+    toolbar: defaultToolbar(),
   };
   let undoStack = [];
   let redoStack = [];
@@ -190,6 +215,8 @@
       if (Array.isArray(d.images)) state.images = d.images.filter(im => im && im.id && isFinite(im.w) && isFinite(im.h));
       if (d.view && isFinite(d.view.s)) state.view = d.view;
       if (Array.isArray(d.boards) && d.boards.length) { state.boards = d.boards; state.current = d.current; }
+      state.toolbar = cleanToolbar(d.toolbar);
+      if (!isShown(toolId(state.tool))) state.tool = toolIndex(state.toolbar.tools.find(isShown));
     } catch (e) { console.warn('load failed', e); }
     // Older versions kept one board inside the main record: it becomes "Board 1".
     if (!state.boards.length) {
@@ -1019,33 +1046,40 @@
 
   function renderTray() {
     markersEl.innerHTML = '';
-    state.markers.forEach((c, i) => {
+    for (const id of state.toolbar.tools) {
+      if (!isShown(id)) continue;
+      const i = toolIndex(id);
+      const active = state.tool === i;
       const b = document.createElement('button');
-      b.className = 'marker' + (state.tool === i ? ' active' : '');
-      b.setAttribute('aria-label', t('pen') + ' ' + (i + 1));
-      b.setAttribute('aria-pressed', state.tool === i);
-      b.innerHTML = markerSVG(inkColor(c), state.tool === i);
-      attachMarkerHandlers(b, i);
+      b.className = 'marker' + (id === 'laser' ? ' laser' : '') + (active ? ' active' : '');
+      b.setAttribute('aria-pressed', active);
+      if (id === 'eraser') {
+        b.setAttribute('aria-label', t('eraser'));
+        b.innerHTML = eraserSVG(active);
+        b.addEventListener('click', () => {
+          if (!isEraser()) { selectTool(ERASER); return; }
+          if (popover.dataset.kind === 'eraser') closePopover(); else openEraserPanel();
+        });
+      } else if (id === 'laser') {
+        b.setAttribute('aria-label', t('laser'));
+        b.title = t('laser');
+        b.innerHTML = laserSVG(active);
+        b.addEventListener('click', () => { if (!isLaser()) selectTool(LASER); else closePopover(); });
+      } else {
+        b.setAttribute('aria-label', t('pen') + ' ' + (i + 1));
+        b.innerHTML = markerSVG(inkColor(state.markers[i]), active);
+        attachMarkerHandlers(b, i);
+      }
       markersEl.appendChild(b);
-    });
-    const er = document.createElement('button');
-    er.className = 'marker' + (isEraser() ? ' active' : '');
-    er.setAttribute('aria-label', t('eraser'));
-    er.setAttribute('aria-pressed', isEraser());
-    er.innerHTML = eraserSVG(isEraser());
-    er.addEventListener('click', () => {
-      if (!isEraser()) { selectTool(ERASER); return; }
-      if (popover.dataset.kind === 'eraser') closePopover(); else openEraserPanel();
-    });
-    markersEl.appendChild(er);
-    const lz = document.createElement('button');
-    lz.className = 'marker laser' + (isLaser() ? ' active' : '');
-    lz.setAttribute('aria-label', t('laser'));
-    lz.title = t('laser');
-    lz.setAttribute('aria-pressed', isLaser());
-    lz.innerHTML = laserSVG(isLaser());
-    lz.addEventListener('click', () => { if (!isLaser()) selectTool(LASER); else closePopover(); });
-    markersEl.appendChild(lz);
+    }
+    // buttons on the right, in the chosen order; ⋯ always last
+    const actions = $('#tray .actions');
+    for (const id of state.toolbar.buttons) {
+      const el = $('#btn-' + id);
+      el.hidden = !isShown(id);
+      actions.appendChild(el);
+    }
+    actions.appendChild($('#btn-more'));
     inkCv.style.cursor = isLaser() ? 'default' : '';
     renderSizes();
     renderPenOnly();
@@ -1303,6 +1337,7 @@
     pencil: '<svg viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5z"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
     laser: '<svg viewBox="0 0 24 24"><path d="M4 20l9-9"/><circle cx="16" cy="8" r="2.2"/><path d="M16 2.5v1.6M21.5 8h-1.6M19.9 4.1l-1.1 1.1M19.9 11.9l-1.1-1.1"/></svg>',
+    hand: '<svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>',
     hide: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15.5h18M9 10l3 3 3-3"/></svg>',
     install: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>',
   };
@@ -1316,6 +1351,9 @@
     const html = `<div class="menu-head">WhiteBoard v${VERSION}</div>
       ${item('boards', 'boards', t('myBoards'), escapeHTML((currentBoardMeta() || {}).name || ''))}
       ${item('hidetray', 'hide', t('hideTray'))}
+      ${!isShown('photo') ? item('photo', 'image', t('insertPhoto')) : ''}
+      ${!isShown('penonly') ? item('penonly', 'hand', t('penOnly'), t(state.settings.penOnly ? 'on' : 'off')) : ''}
+      ${!isShown('clear') ? item('clear', 'trash', t('clearBoard')) : ''}
       <hr>
       ${item('share', 'share', t('shareBoard'))}
       ${item('export', 'image', t('exportImage'), 'PNG')}
@@ -1339,6 +1377,9 @@
     switch (act) {
       case 'boards': openBoards(); break;
       case 'hidetray': closePopover(); setTrayHidden(true); break;
+      case 'photo': closePopover(); pickPhoto(); break;
+      case 'penonly': togglePenOnly(); openMenu(); break;
+      case 'clear': closePopover(); clearBoard(); break;
       case 'share': closePopover(); shareBoard(); break;
       case 'export': closePopover(); exportImage(); break;
       case 'undo': undo(); openMenu(); break;
@@ -1359,6 +1400,7 @@
     const html = `<div class="menu-head">${t('settings')}</div>
       <button class="nav-row" data-nav="paper"><span>${t('paperBoard')}</span>
         <span class="nav-value">${paperName}<i class="dot" style="background:${boardDef().bg}"></i>›</span></button>
+      <button class="nav-row" data-nav="toolbar"><span>${t('toolbarEdit')}<small>${t('toolbarEditSub')}</small></span><span class="nav-value">›</span></button>
       ${row('penOnly', t('penOnly'), t('penOnlySub'))}
       ${row('pressure', t('pressure'), t('pressureSub'))}
       ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
@@ -1371,6 +1413,7 @@
       state.settings[inp.dataset.k] = inp.checked; renderPenOnly(); save();
     }));
     popover.querySelector('[data-nav="paper"]').addEventListener('click', openPaperPicker);
+    popover.querySelector('[data-nav="toolbar"]').addEventListener('click', () => openToolbarEditor());
     popover.querySelectorAll('[data-appearance]').forEach(b => b.addEventListener('click', () => {
       setAppearance(b.dataset.appearance);
       openSettings();
@@ -1379,6 +1422,63 @@
       setLang(b.dataset.lang);
       openSettings();
     }));
+  }
+
+  // ---------- Toolbar editor (Settings → Toolbar) ----------
+  const toolLabel = (id) => id === 'eraser' ? t('eraser') : id === 'laser' ? t('laser') : isPenId(id) ? t('pen') + ' ' + (+id.slice(1) + 1)
+    : t({ penonly: 'penOnly', photo: 'insertPhoto', save: 'savePhoto', clear: 'clearBoard' }[id]);
+  function toolIcon(id) {
+    if (id === 'eraser') return eraserSVG(false);
+    if (id === 'laser') return laserSVG(false);
+    if (isPenId(id)) return markerSVG(inkColor(state.markers[+id.slice(1)]), false);
+    return $('#btn-' + id).innerHTML;
+  }
+  function openToolbarEditor() {
+    const tb = state.toolbar;
+    const pensOn = ['p0', 'p1', 'p2'].filter(isShown).length;
+    const rows = (list, group) => list.map((id, i) => {
+      const locked = isPenId(id) && isShown(id) && pensOn === 1; // keep one pen
+      return `<div class="tb-row${isShown(id) ? '' : ' off'}" data-id="${id}" data-group="${group}">
+        <span class="tb-icon ${group === 'tools' ? 'tool' : 'btn'}">${toolIcon(id)}</span>
+        <span class="tb-name">${toolLabel(id)}</span>
+        <button class="mini-btn" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="${t('moveUp')}" title="${t('moveUp')}"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button class="mini-btn" data-move="1" ${i === list.length - 1 ? 'disabled' : ''} aria-label="${t('moveDown')}" title="${t('moveDown')}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+        <label class="switch"><input type="checkbox" ${isShown(id) ? 'checked' : ''} ${locked ? 'disabled' : ''} aria-label="${toolLabel(id)}"><span></span></label>
+      </div>`;
+    }).join('');
+    const html = `<button class="pop-back" data-back>‹ ${t('settings')}</button>
+      <div class="pop-title">${t('drawTools')}</div>${rows(tb.tools, 'tools')}
+      <div class="pop-title">${t('trayButtons')}</div>${rows(tb.buttons, 'buttons')}
+      <p class="tb-note">${t('moreAlways')}</p>
+      <button class="pill tb-reset" data-reset>${t('resetToolbar')}</button>`;
+    const scroll = popover.dataset.kind === 'toolbar' ? popover.scrollTop : 0;
+    openPopover('toolbar', html, $('#btn-more'), { cls: 'menu toolbar-pop' });
+    popover.style.left = ''; popover.style.right = '8px';
+    popover.scrollTop = scroll;
+    popover.querySelector('[data-back]').addEventListener('click', openSettings);
+    popover.querySelector('[data-reset]').addEventListener('click', () => { state.toolbar = defaultToolbar(); applyToolbar(); });
+    popover.querySelectorAll('.tb-row').forEach(row => {
+      const id = row.dataset.id, list = tb[row.dataset.group];
+      row.querySelectorAll('[data-move]').forEach(btn => btn.addEventListener('click', () => {
+        const i = list.indexOf(id), j = i + +btn.dataset.move;
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        applyToolbar();
+      }));
+      row.querySelector('input').addEventListener('change', (e) => {
+        const off = tb.off.filter(x => x !== id);
+        if (!e.target.checked) off.push(id);
+        tb.off = off;
+        applyToolbar();
+      });
+    });
+  }
+  function applyToolbar() {
+    state.toolbar = cleanToolbar(state.toolbar);
+    // the selected tool was turned off: pick the first one still shown
+    if (!isShown(toolId(state.tool))) state.tool = toolIndex(state.toolbar.tools.find(isShown));
+    renderTray(); save();
+    openToolbarEditor();
   }
 
   function setAppearance(mode) {
@@ -1420,7 +1520,7 @@
   $('#btn-photo').addEventListener('click', () => { closePopover(); pickPhoto(); });
   $('#btn-save').addEventListener('click', () => { closePopover(); exportImage(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
-  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper', 'boards'].includes(popover.dataset.kind) ? closePopover() : openMenu());
+  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper', 'boards', 'toolbar'].includes(popover.dataset.kind) ? closePopover() : openMenu());
 
   // ---------- Export ----------
   function contentBounds() {
