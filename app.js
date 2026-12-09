@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -17,8 +17,10 @@
     '#f9a8d4', '#64748b', '#ffffff',
   ];
   const DEFAULT_MARKERS = ['#111111', '#1f4fe0', '#e02424'];
-  const PEN_SIZES = [3, 6, 12];
+  const PEN_SIZES = [3, 6, 12];        // old 3-step sizes, used to migrate saved boards
   const ERASER_SIZES = [18, 40, 90];
+  const PEN_RANGE = [1.5, 40];         // slider range, board units
+  const ERASER_RANGE = [8, 150];
   const PEN_COUNT = DEFAULT_MARKERS.length;
   const ERASER = PEN_COUNT; // eraser sits right after the pens in the tray
 
@@ -65,7 +67,7 @@
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
-        <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
+        <li>左右拉動中間的<b>粗細滑桿</b>調整筆或橡皮擦的粗細。</li>
         <li>灰色的是<b>橡皮擦</b>。</li>
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
@@ -95,7 +97,7 @@
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
-        <li>The three dots on the right set the <b>pen size</b>.</li>
+        <li>Drag the <b>size slider</b> left or right to set the pen or eraser size.</li>
         <li>The gray block is the <b>eraser</b>.</li>
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
@@ -124,8 +126,8 @@
   const state = {
     markers: DEFAULT_MARKERS.slice(),
     tool: 0,
-    penSize: 1,
-    eraserSize: 1,
+    penWidth: 6,
+    eraserWidth: 40,
     board: 'white',      // board used in light mode
     darkBoard: 'slate',  // board used in dark mode
     paper: 'plain',
@@ -163,8 +165,10 @@
         const eraser = Array.isArray(d.markers) && d.markers.length === 4 ? 4 : ERASER;
         state.tool = d.tool === eraser ? ERASER : (d.tool < PEN_COUNT ? d.tool : 0);
       }
-      if (typeof d.penSize === 'number') state.penSize = d.penSize;
-      if (typeof d.eraserSize === 'number') state.eraserSize = d.eraserSize;
+      if (isFinite(d.penWidth)) state.penWidth = clamp(d.penWidth, PEN_RANGE[0], PEN_RANGE[1]);
+      else if (PEN_SIZES[d.penSize]) state.penWidth = PEN_SIZES[d.penSize];
+      if (isFinite(d.eraserWidth)) state.eraserWidth = clamp(d.eraserWidth, ERASER_RANGE[0], ERASER_RANGE[1]);
+      else if (ERASER_SIZES[d.eraserSize]) state.eraserWidth = ERASER_SIZES[d.eraserSize];
       if (BOARDS.some(b => b.id === d.board)) state.board = d.board;
       if (BOARDS.some(b => b.id === d.darkBoard)) state.darkBoard = d.darkBoard;
       if (PAPERS.some(p => p.id === d.paper)) state.paper = d.paper;
@@ -207,7 +211,7 @@
   }
   const isEraser = () => state.tool === ERASER;
   const curColor = () => isEraser() ? null : state.markers[state.tool];
-  const curWidth = () => isEraser() ? ERASER_SIZES[state.eraserSize] : PEN_SIZES[state.penSize];
+  const curWidth = () => isEraser() ? state.eraserWidth : state.penWidth;
   const toWorld = (sx, sy) => ({ x: (sx - state.view.x) / state.view.s, y: (sy - state.view.y) / state.view.s });
   const r1 = (n) => Math.round(n * 10) / 10;
 
@@ -234,6 +238,7 @@
       cv.height = Math.round(H * dpr);
     }
     renderAll();
+    renderSizes();
   }
 
   // ---------- Paper rendering ----------
@@ -637,8 +642,8 @@
     if (e.key >= '1' && e.key <= String(PEN_COUNT)) selectTool(+e.key - 1);
     if (e.key.toLowerCase() === 'p') togglePenOnly();
     if (e.key.toLowerCase() === 'e') selectTool(ERASER);
-    if (e.key === '[') setSize(-1, true);
-    if (e.key === ']') setSize(1, true);
+    if (e.key === '[') setWidth(curWidth() / 1.25);
+    if (e.key === ']') setWidth(curWidth() * 1.25);
     if (e.key === 'Escape') { closePopover(); closePhotoSheet(); if (placing) endPlacing(false); }
     if (e.key === 'Enter' && placing) endPlacing(true);
   });
@@ -737,38 +742,96 @@
 
   function selectTool(i, keepPopover) {
     state.tool = i;
+    sizePreview.hidden = true;
     if (!keepPopover) closePopover();
     renderTray();
     save();
   }
 
+  // ---------- Size slider ----------
+  // A wedge-shaped track (thin on the left, thick on the right); the thumb takes
+  // the current ink color and grows with the size. Log scale for a natural feel.
+  const SLIDER_PAD = 12;
+  sizesEl.innerHTML = '<div class="sz-wedge"></div><div class="sz-fill"><div class="sz-wedge"></div></div><span class="sz-thumb"></span>';
+  sizesEl.tabIndex = 0;
+  sizesEl.setAttribute('role', 'slider');
+  const szFill = sizesEl.querySelector('.sz-fill');
+  const szFillWedge = szFill.querySelector('.sz-wedge');
+  const szThumb = sizesEl.querySelector('.sz-thumb');
+  const sizePreview = document.createElement('div');
+  sizePreview.className = 'size-preview';
+  sizePreview.hidden = true;
+  sizePreview.innerHTML = '<span></span>';
+  document.body.appendChild(sizePreview);
+
+  const sizeRange = () => isEraser() ? ERASER_RANGE : PEN_RANGE;
+  const widthToT = (w) => { const [a, b] = sizeRange(); return clamp(Math.log(w / a) / Math.log(b / a), 0, 1); };
+  const tToWidth = (t) => { const [a, b] = sizeRange(); return a * Math.pow(b / a, t); };
+
   function renderSizes() {
-    sizesEl.innerHTML = '';
     const er = isEraser();
     const color = er ? '#8e8e93' : inkColor(curColor());
-    const visual = er ? [8, 13, 19] : [5, 9, 14];
-    const idx = er ? state.eraserSize : state.penSize;
-    const names = [t('thin'), t('medium'), t('thick')];
-    visual.forEach((d, i) => {
-      const b = document.createElement('button');
-      b.className = 'size' + (i === idx ? ' active' : '');
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', i === idx);
-      b.setAttribute('aria-label', names[i]);
-      const dot = document.createElement('span');
-      dot.style.width = dot.style.height = d + 'px';
-      if (luminance(color) > 0.85) { dot.style.background = color; dot.style.boxShadow = 'inset 0 0 0 1px #aeaeb2'; }
-      else dot.style.background = color;
-      b.appendChild(dot);
-      b.addEventListener('click', () => setSize(i));
-      sizesEl.appendChild(b);
-    });
+    const t = widthToT(curWidth());
+    const trackW = Math.max(0, sizesEl.clientWidth - SLIDER_PAD * 2);
+    szFillWedge.style.width = trackW + 'px';
+    szFill.style.width = (trackW * t) + 'px';
+    szFillWedge.style.background = color;
+    const d = 10 + 14 * t;
+    szThumb.style.width = szThumb.style.height = d + 'px';
+    szThumb.style.left = (SLIDER_PAD + trackW * t) + 'px';
+    szThumb.style.background = color;
+    sizesEl.setAttribute('aria-valuemin', sizeRange()[0]);
+    sizesEl.setAttribute('aria-valuemax', sizeRange()[1]);
+    sizesEl.setAttribute('aria-valuenow', Math.round(curWidth() * 10) / 10);
   }
-  function setSize(i, relative) {
-    const key = isEraser() ? 'eraserSize' : 'penSize';
-    state[key] = relative ? clamp(state[key] + i, 0, 2) : i;
+  function setWidth(w) {
+    const [a, b] = sizeRange();
+    state[isEraser() ? 'eraserWidth' : 'penWidth'] = Math.round(clamp(w, a, b) * 10) / 10;
     renderSizes(); save();
   }
+
+  function showSizePreview() {
+    const er = isEraser();
+    const d = clamp(curWidth() * state.view.s, 2, 160);
+    const dot = sizePreview.firstChild;
+    dot.style.width = dot.style.height = d + 'px';
+    dot.style.background = er ? 'transparent' : inkColor(curColor());
+    dot.style.border = er ? '2px dashed #8e8e93' : '';
+    sizePreview.style.background = boardDef().bg;
+    const r = szThumb.getBoundingClientRect();
+    const box = Math.max(d + 24, 56);
+    sizePreview.style.width = sizePreview.style.height = box + 'px';
+    sizePreview.style.left = clamp(r.left + r.width / 2 - box / 2, 8, W - box - 8) + 'px';
+    sizePreview.style.bottom = (document.getElementById('tray').getBoundingClientRect().height + 6) + 'px';
+    sizePreview.hidden = false;
+  }
+  let szDrag = null, szHideTimer = 0;
+  function sizeFromPointer(e) {
+    const r = sizesEl.getBoundingClientRect();
+    const trackW = Math.max(1, r.width - SLIDER_PAD * 2);
+    setWidth(tToWidth(clamp((e.clientX - r.left - SLIDER_PAD) / trackW, 0, 1)));
+    showSizePreview();
+  }
+  sizesEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    closePopover();
+    clearTimeout(szHideTimer);
+    sizesEl.setPointerCapture(e.pointerId);
+    szDrag = e.pointerId;
+    sizeFromPointer(e);
+  });
+  sizesEl.addEventListener('pointermove', (e) => { if (szDrag === e.pointerId) sizeFromPointer(e); });
+  const szEnd = (e) => {
+    if (szDrag !== e.pointerId) return;
+    szDrag = null;
+    szHideTimer = setTimeout(() => { sizePreview.hidden = true; }, 450);
+  };
+  sizesEl.addEventListener('pointerup', szEnd);
+  sizesEl.addEventListener('pointercancel', szEnd);
+  sizesEl.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setWidth(curWidth() * 1.15); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setWidth(curWidth() / 1.15); }
+  });
 
   // ---------- Popovers ----------
   let backdrop = null;

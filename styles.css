@@ -53,17 +53,33 @@ body.dark #tray { background: linear-gradient(to top, rgba(30,32,34,.85) 0%, rgb
 .marker svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.18)); }
 .marker .label { position: absolute; inset: 0; }
 
-#sizes { display: flex; align-items: center; gap: 2px; height: 56px; margin-left: auto; }
-.size {
-  appearance: none; border: 0; background: none; cursor: pointer;
-  width: 40px; height: 40px; border-radius: 50%;
-  display: grid; place-items: center; color: var(--ui);
+#sizes {
+  position: relative; flex: 1 1 auto; min-width: 60px; max-width: 260px;
+  height: 56px; margin: 0 4px; cursor: pointer; touch-action: none; outline: none;
 }
-.size span { display: block; border-radius: 50%; background: currentColor; }
-.size.active { background: rgba(120,120,128,.16); }
-body.dark .size { color: #f2f2f7; }
+.sz-wedge {
+  position: absolute; left: 12px; right: 12px; top: 50%; height: 16px; margin-top: -8px;
+  clip-path: polygon(0 calc(50% - 1.5px), 100% 0, 100% 100%, 0 calc(50% + 1.5px));
+  background: rgba(120,120,128,.32);
+}
+body.dark .sz-wedge { background: rgba(255,255,255,.22); }
+.sz-fill { position: absolute; left: 12px; top: 0; bottom: 0; overflow: hidden; }
+.sz-fill .sz-wedge { left: 0; right: auto; }
+.sz-thumb {
+  position: absolute; top: 50%; border-radius: 50%; transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2.5px #fff, 0 1px 5px rgba(0,0,0,.35);
+  pointer-events: none;
+}
+#sizes:focus-visible .sz-thumb { box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px var(--accent); }
+.size-preview {
+  position: fixed; z-index: 35; border-radius: 18px; pointer-events: none;
+  display: grid; place-items: center;
+  box-shadow: 0 6px 24px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.12);
+}
+.size-preview span { display: block; border-radius: 50%; box-sizing: border-box; }
+.size-preview[hidden] { display: none; }
 
-.actions { display: flex; align-items: center; gap: 2px; height: 56px; }
+.actions { display: flex; align-items: center; gap: 2px; height: 56px; margin-left: auto; }
 .icon-btn {
   appearance: none; border: 0; background: none; cursor: pointer;
   width: 44px; height: 44px; border-radius: 12px;
@@ -80,15 +96,13 @@ body.dark .icon-btn { color: #c7c7cc; }
   #tray { gap: 3px; padding-left: calc(6px + var(--safe-l)); padding-right: calc(4px + var(--safe-r)); }
   .marker { width: 26px; }
   #markers { gap: 2px; }
-  .size { width: 28px; height: 36px; }
   .icon-btn { width: 32px; }
-  .actions, #sizes { gap: 0; }
+  .actions { gap: 0; }
   .icon-btn svg { width: 24px; height: 24px; }
 }
 @media (max-width: 360px) {
   #tray { gap: 2px; padding-left: calc(4px + var(--safe-l)); padding-right: calc(2px + var(--safe-r)); }
   .marker { width: 22px; }
-  .size { width: 22px; }
   .icon-btn { width: 28px; }
   .icon-btn svg { width: 22px; height: 22px; }
 }
