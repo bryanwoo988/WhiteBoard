@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.8.2';
+  const VERSION = '1.8.3';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
