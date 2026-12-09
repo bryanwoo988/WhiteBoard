@@ -79,7 +79,8 @@ body.theme-dark .sz-wedge { background: rgba(255,255,255,.22); }
 .size-preview span { display: block; border-radius: 50%; box-sizing: border-box; }
 .size-preview[hidden] { display: none; }
 
-.actions { display: flex; align-items: center; gap: 2px; height: 56px; margin-left: auto; }
+/* buttons spread over the space right of the pens (capped so they stay grouped on tablets) */
+.actions { display: flex; align-items: center; justify-content: space-between; gap: 2px; height: 56px; flex: 1 1 auto; max-width: 340px; margin-left: auto; padding-left: 14px; }
 .icon-btn {
   appearance: none; border: 0; background: none; cursor: pointer;
   width: 44px; height: 44px; border-radius: 12px;
@@ -97,7 +98,7 @@ body.dark .icon-btn { color: #c7c7cc; }
   .marker { width: 26px; }
   #markers { gap: 2px; }
   .icon-btn { width: 32px; }
-  .actions { gap: 0; }
+  .actions { gap: 0; padding-left: 10px; }
   .icon-btn svg { width: 24px; height: 24px; }
 }
 @media (max-width: 360px) {
