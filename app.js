@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.2.1';
+  const VERSION = '1.2.2';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -1067,8 +1067,20 @@
   window.addEventListener('resize', resize);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // when a new version takes over, reload once so page and scripts match
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      saveNow();
+      location.reload();
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // check for a new version whenever the app comes back to the foreground
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      }).catch(err => console.warn('SW registration failed', err));
     });
   }
 

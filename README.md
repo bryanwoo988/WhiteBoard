@@ -29,4 +29,6 @@ python3 -m http.server 8000
 # 打開 http://localhost:8000
 ```
 
-發佈新版本時，請更新 `sw.js` 裡的 `CACHE` 名稱（以及 `app.js` 的 `VERSION`），已安裝的使用者才會拿到新檔案。
+
+發佈新版本時，請同時更新三個地方的版本號，已安裝的使用者才會拿到一致的新檔案：
+`app.js` 的 `VERSION`、`sw.js` 的 `CACHE`、`index.html` 裡 `styles.css?v=` 和 `app.js?v=`。

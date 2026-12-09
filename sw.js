@@ -1,5 +1,8 @@
-/* Offline cache for WhiteBoard */
-const CACHE = 'whiteboard-v1.2.1';
+/* Offline support for WhiteBoard.
+ * Network first for every file: when online you always get the latest
+ * version (bypassing the HTTP cache), so the page and its scripts never
+ * mix versions. The cache is only used when the network fails (offline). */
+const CACHE = 'whiteboard-v1.2.2';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +17,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(ASSETS.map((url) =>
+        fetch(new Request(url, { cache: 'reload' })).then((res) => { if (res.ok) return c.put(url, res); })
+      )))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,22 +34,17 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Network first for pages (so updates arrive), cache first for everything else.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); return res; })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  const key = req.mode === 'navigate' ? './index.html' : req;
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-      return res;
-    }))
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(key, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html')))
   );
 });
