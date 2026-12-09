@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -48,7 +48,7 @@
   ];
   const I18N = {
     'zh-Hant': {
-      tools: '工具', penSizes: '筆尖大小', clearBoard: '清除白板', paper: '紙張', more: '更多',
+      tools: '工具', penSizes: '筆尖大小', clearBoard: '清除白板', paper: '紙張', more: '更多', paperBoard: '紙張與白板顏色',
       b_white: '白色', b_cream: '米色', b_mint: '淡綠', b_sky: '淡藍', b_slate: '石板', b_chalk: '黑板', b_black: '黑色',
       p_plain: '空白', p_grid: '方格', p_dots: '點陣', p_lined: '橫線', p_iso: '等角', p_staff: '五線譜',
       storageFull: '儲存空間已滿，無法自動儲存', alreadyEmpty: '白板已經是空的', cleared: '白板已清除',
@@ -77,7 +77,7 @@
       <p style="color:var(--ui-muted);font-size:13px;margin:0">鍵盤：1–3 選筆、P 觸控筆模式、E 橡皮擦、[ ] 粗細、⌘/Ctrl+Z 復原、空白鍵+拖曳移動、⌘/Ctrl+0 重設縮放。</p>`,
     },
     en: {
-      tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More',
+      tools: 'Tools', penSizes: 'Pen size', clearBoard: 'Clear board', paper: 'Paper', more: 'More', paperBoard: 'Paper & Board Color',
       b_white: 'White', b_cream: 'Cream', b_mint: 'Mint', b_sky: 'Sky', b_slate: 'Slate', b_chalk: 'Chalkboard', b_black: 'Black',
       p_plain: 'Plain', p_grid: 'Grid', p_dots: 'Dots', p_lined: 'Lined', p_iso: 'Isometric', p_staff: 'Music staff',
       storageFull: 'Storage is full — autosave failed', alreadyEmpty: 'The board is already empty', cleared: 'Board cleared',
@@ -830,7 +830,12 @@
     html += `</div><div class="pop-title">${t('boardColor')}</div><div class="boards">`;
     for (const b of BOARDS) html += `<button class="swatch board-opt${b.id === state[boardKey()] ? ' selected' : ''}" style="background:${b.bg}" data-b="${b.id}" aria-label="${t(b.name)}" title="${t(b.name)}"></button>`;
     html += '</div>';
-    openPopover('paper', html, $('#btn-paper'));
+    html = `<button class="pop-back" data-back>‹ ${t('settings')}</button>` + html;
+    const scroll = popover.dataset.kind === 'paper' ? popover.scrollTop : 0;
+    openPopover('paper', html, $('#btn-more'));
+    popover.style.left = ''; popover.style.right = '8px';
+    popover.scrollTop = scroll;
+    popover.querySelector('[data-back]').addEventListener('click', openSettings);
     popover.querySelectorAll('.paper-opt').forEach(btn => {
       btn.querySelector('.thumb').replaceWith(paperThumb(btn.dataset.p, board));
       btn.addEventListener('click', () => { state.paper = btn.dataset.p; renderAll(); save(); openPaperPicker(); });
@@ -910,7 +915,10 @@
   function openSettings() {
     const row = (key, label, sub) => `<label class="toggle-row"><span>${label}<small>${sub}</small></span>
       <span class="switch"><input type="checkbox" data-k="${key}" ${state.settings[key] ? 'checked' : ''}><span></span></span></label>`;
+    const paperName = t((PAPERS.find(p => p.id === state.paper) || PAPERS[0]).name);
     const html = `<div class="menu-head">${t('settings')}</div>
+      <button class="nav-row" data-nav="paper"><span>${t('paperBoard')}</span>
+        <span class="nav-value">${paperName}<i class="dot" style="background:${boardDef().bg}"></i>›</span></button>
       ${row('penOnly', t('penOnly'), t('penOnlySub'))}
       ${row('pressure', t('pressure'), t('pressureSub'))}
       ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
@@ -921,6 +929,7 @@
     popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
       state.settings[inp.dataset.k] = inp.checked; renderPenOnly(); save();
     }));
+    popover.querySelector('[data-nav="paper"]').addEventListener('click', openPaperPicker);
     popover.querySelectorAll('[data-appearance]').forEach(b => b.addEventListener('click', () => {
       setAppearance(b.dataset.appearance);
       openSettings();
@@ -952,7 +961,7 @@
     document.documentElement.lang = lang;
     $('#tray').setAttribute('aria-label', t('tools'));
     $('#sizes').setAttribute('aria-label', t('penSizes'));
-    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-paper', 'paper'], ['#btn-more', 'more']]) {
+    for (const [id, key] of [['#btn-penonly', 'penOnly'], ['#btn-save', 'savePhoto'], ['#btn-clear', 'clearBoard'], ['#btn-more', 'more']]) {
       $(id).setAttribute('aria-label', t(key));
       $(id).title = t(key);
     }
@@ -970,8 +979,7 @@
   $('#btn-penonly').addEventListener('click', () => { closePopover(); togglePenOnly(); });
   $('#btn-save').addEventListener('click', () => { closePopover(); exportImage(); });
   $('#btn-clear').addEventListener('click', () => { closePopover(); clearBoard(); });
-  $('#btn-paper').addEventListener('click', () => popover.dataset.kind === 'paper' ? closePopover() : openPaperPicker());
-  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help'].includes(popover.dataset.kind) ? closePopover() : openMenu());
+  $('#btn-more').addEventListener('click', () => ['menu', 'settings', 'help', 'paper'].includes(popover.dataset.kind) ? closePopover() : openMenu());
 
   // ---------- Export ----------
   function contentBounds() {

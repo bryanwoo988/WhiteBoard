@@ -115,6 +115,19 @@ body.dark .icon-btn { color: #c7c7cc; }
 .swatch.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); position: relative; overflow: hidden; }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 
+.pop-back {
+  appearance: none; border: 0; background: none; cursor: pointer; font: inherit;
+  font-size: 16px; color: var(--accent); padding: 2px 4px 8px; display: block;
+}
+.nav-row {
+  appearance: none; border: 0; background: none; cursor: pointer; width: 100%;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font: inherit; font-size: 16px; color: var(--ui); text-align: left;
+  padding: 12px 14px; border-radius: 12px;
+}
+.nav-row:active, .nav-row:hover { background: rgba(120,120,128,.12); }
+.nav-value { display: inline-flex; align-items: center; gap: 8px; color: var(--ui-muted); font-size: 15px; white-space: nowrap; }
+.nav-value .dot { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(120,120,128,.45); }
 .pop-title { font-size: 13px; font-weight: 600; color: var(--ui-muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 4px 10px; }
 .pop-title:not(:first-child) { margin-top: 18px; }
 
