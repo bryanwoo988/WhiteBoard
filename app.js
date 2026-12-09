@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -66,7 +66,7 @@
         <li><b>點一下筆</b>選擇顏色；再點一次已選的筆可以<b>換顏色</b>（或長按）。</li>
         <li>右邊三個圓點用來選<b>筆尖粗細</b>。</li>
         <li>灰色的是<b>橡皮擦</b>。</li>
-        <li>筆形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
+        <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
@@ -93,7 +93,7 @@
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color</b>.</li>
         <li>The three dots on the right set the <b>pen size</b>.</li>
         <li>The gray block is the <b>eraser</b>.</li>
-        <li>The pen button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
+        <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
