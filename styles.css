@@ -6,6 +6,7 @@
   --sheet: #ffffff;
   --accent: #2563eb;
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: light;
@@ -120,7 +121,8 @@ body.dark .icon-btn { color: #c7c7cc; }
   box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08);
   padding: 14px;
   /* stay below the status bar / notch: the menu scrolls instead */
-  max-height: calc(100vh - var(--tray-h) - var(--safe-b) - env(safe-area-inset-top, 0px) - 28px); overflow: auto;
+  max-height: calc(100vh - var(--tray-h) - var(--safe-b) - var(--safe-t) - 28px);
+  max-height: calc(100dvh - var(--tray-h) - var(--safe-b) - var(--safe-t) - 28px); overflow: auto;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   max-width: calc(100vw - 16px - var(--safe-l) - var(--safe-r));
   animation: pop .16s ease-out;
@@ -167,6 +169,7 @@ body.dark .icon-btn { color: #c7c7cc; }
 
 /* ---------- Menu sheet ---------- */
 .menu { min-width: 260px; padding: 8px 6px; width: max-content; max-width: min(380px, calc(100vw - 16px)); }
+.menu-foot { text-align: center; color: var(--ui-muted); font-size: 12.5px; padding: 10px 0 4px; }
 .menu-head { text-align: center; color: var(--ui-muted); font-size: 13px; padding: 6px 0 8px; }
 .menu-item {
   appearance: none; border: 0; background: none; cursor: pointer; width: 100%;

@@ -2,7 +2,7 @@
  * Network first for every file: when online you always get the latest
  * version (bypassing the HTTP cache), so the page and its scripts never
  * mix versions. The cache is only used when the network fails (offline). */
-const CACHE = 'whiteboard-v1.16.1';
+const CACHE = 'whiteboard-v1.16.2';
 const ASSETS = [
   './',
   './index.html',

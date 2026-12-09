@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.16.1';
+  const VERSION = '1.16.2';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -2000,6 +2000,9 @@
 
   // ---------- Popovers ----------
   let backdrop = null;
+  const safeTopProbe = document.createElement('div');
+  safeTopProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top, 0px)';
+  document.body.appendChild(safeTopProbe);
   function openPopover(kind, html, anchorEl, opts = {}) {
     popover.innerHTML = html;
     popover.dataset.kind = kind;
@@ -2009,6 +2012,13 @@
     popover.style.left = popover.style.right = popover.style.top = popover.style.bottom = popover.style.maxHeight = '';
     const trayH = document.getElementById('tray').getBoundingClientRect().height;
     popover.style.bottom = (trayH + 8) + 'px';
+    // Fit between the toolbar and the top of what is really visible. On iPhone
+    // the CSS viewport can be taller than the screen (status bar), so measure.
+    const vp = window.visualViewport;
+    const visibleH = Math.min(window.innerHeight, vp ? vp.height : window.innerHeight, document.documentElement.clientHeight || Infinity);
+    const safeTop = safeTopProbe.offsetHeight;
+    popover.style.maxHeight = Math.max(160, visibleH - trayH - 8 - safeTop - 16) + 'px';
+    popover.scrollTop = 0;
     const pw = popover.offsetWidth;
     const r = anchorEl.getBoundingClientRect();
     let left = r.left + r.width / 2 - pw / 2;
@@ -2201,7 +2211,8 @@
       ${row('twoFingerUndo', t('twoFingerUndo'), t('twoFingerUndoSub'))}
       ${row('shapeSnap', t('shapeSnap'), t('shapeSnapSub'))}
       <div class="toggle-row"><span>${t('appearance')}</span><span class="seg">${['light', 'dark', 'system'].map(m => `<button data-appearance="${m}" class="${m === state.settings.appearance ? 'on' : ''}">${t('a_' + m)}</button>`).join('')}</span></div>
-      <div class="toggle-row"><span>${t('language')}</span><span class="seg">${LANGS.map(l => `<button data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.label}</button>`).join('')}</span></div>`;
+      <div class="toggle-row"><span>${t('language')}</span><span class="seg">${LANGS.map(l => `<button data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.label}</button>`).join('')}</span></div>
+      <div class="menu-foot">WhiteBoard v${VERSION}</div>`;
     openPopover('settings', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => {
