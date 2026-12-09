@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.8.1';
+  const VERSION = '1.8.2';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -654,7 +654,8 @@
   }
   function updateZoomBadge() {
     const v = state.view;
-    const off = Math.abs(v.s - 1) > 0.01 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+    // only when zoomed: panning alone at 100% doesn't show it
+    const off = Math.round(v.s * 100) !== 100;
     zoomBadge.hidden = !off;
     if (off) zoomBadge.textContent = Math.round(v.s * 100) + '% · ' + t('tapReset');
   }
