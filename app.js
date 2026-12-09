@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.16.2';
+  const VERSION = '1.16.3';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -2153,8 +2153,7 @@
   function openMenu() {
     const item = (id, icon, label, sub, disabled) =>
       `<button class="menu-item" data-act="${id}"${disabled ? ' disabled' : ''}>${ICONS[icon]}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-    const html = `<div class="menu-head">WhiteBoard v${VERSION}</div>
-      ${item('boards', 'boards', t('myBoards'), escapeHTML((currentBoardMeta() || {}).name || ''))}
+    const html = `${item('boards', 'boards', t('myBoards'), escapeHTML((currentBoardMeta() || {}).name || ''))}
       ${item('hidetray', 'hide', t('hideTray'))}
       ${!isShown('photo') ? item('photo', 'image', t('insertPhoto')) : ''}
       ${!isShown('penonly') ? item('penonly', 'hand', t('penOnly'), t(state.settings.penOnly ? 'on' : 'off')) : ''}
@@ -2172,7 +2171,8 @@
       <hr>
       ${item('settings', 'gear', t('settings'))}
       ${item('help', 'help', t('help'))}
-      ${deferredInstall ? item('install', 'install', t('install')) : ''}`;
+      ${deferredInstall ? item('install', 'install', t('install')) : ''}
+      <div class="menu-foot">WhiteBoard v${VERSION}</div>`;
     openPopover('menu', html, $('#btn-more'), { cls: 'menu' });
     popover.style.left = ''; popover.style.right = '8px';
     popover.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => menuAction(b.dataset.act)));
