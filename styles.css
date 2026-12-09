@@ -119,7 +119,9 @@ body.dark .icon-btn { color: #c7c7cc; }
   border-radius: 20px;
   box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08);
   padding: 14px;
-  max-height: calc(100vh - var(--tray-h) - 40px); overflow: auto;
+  /* stay below the status bar / notch: the menu scrolls instead */
+  max-height: calc(100vh - var(--tray-h) - var(--safe-b) - env(safe-area-inset-top, 0px) - 28px); overflow: auto;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   max-width: calc(100vw - 16px - var(--safe-l) - var(--safe-r));
   animation: pop .16s ease-out;
 }
