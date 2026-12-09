@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -63,7 +63,7 @@
       pressure: '壓力感應', pressureSub: '觸控筆用力越大，線條越粗',
       twoFingerUndo: '雙指點擊復原', twoFingerUndoSub: '三指點擊重做',
       exported: '圖片已下載',
-      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
+      savePhoto: '存成照片', insertPhoto: '插入照片', placeHint: '拖曳移動，雙指捏合或拉角落調整大小', deletePhoto: '刪除', photoDeleted: '照片已刪除', inkFollows: '筆跡跟著照片移動', cancel: '取消', photoFailed: '無法讀取這張照片', photoHint: '長按圖片，再選「儲存到照片」', shareDots: '分享…', done: '完成', shareFailed: '分享失敗', shareFallback: '此瀏覽器不支援分享，已改為下載圖片',
       opened: '已開啟白板', badFile: '無法開啟這個檔案',
       helpBody: `<ul>
         <li><b>點一下筆</b>選擇它；再點一次已選的筆（或長按）可以<b>換顏色和粗細</b>。</li>
@@ -72,7 +72,7 @@
         <li>手形按鈕是<b>觸控筆模式</b>：打開後只有觸控筆能畫，手指用來移動與縮放。</li>
         <li><b>雙指捏合</b>縮放、<b>雙指拖曳</b>移動白板。</li>
         <li><b>雙指點擊</b>復原，<b>三指點擊</b>重做。</li>
-        <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。<b>長按照片</b>可以重新調整或刪除。</li>
+        <li>照片按鈕可以從相簿<b>插入照片</b>，調整好位置和大小後按「完成」。照片在筆跡下面，橡皮擦不會擦到照片。<b>長按照片</b>可以重新調整或刪除；打開「筆跡跟著照片移動」時，照片上的筆跡會一起移動、縮放和刪除。</li>
         <li>下載按鈕把白板<b>存成照片</b>：iPhone/iPad 上長按圖片，再選「儲存到照片」。</li>
         <li>垃圾桶會清除白板，可以馬上<b>復原</b>。</li>
         <li>內容會自動儲存在這台裝置上，離線也能使用。</li>
@@ -93,7 +93,7 @@
       pressure: 'Pressure sensitivity', pressureSub: 'Press harder for thicker lines',
       twoFingerUndo: 'Two-finger tap to undo', twoFingerUndoSub: 'Three-finger tap to redo',
       exported: 'Image downloaded',
-      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
+      savePhoto: 'Save as Photo', insertPhoto: 'Insert Photo', placeHint: 'Drag to move. Pinch or drag the corner to resize.', deletePhoto: 'Delete', photoDeleted: 'Photo deleted', inkFollows: 'Move ink with photo', cancel: 'Cancel', photoFailed: 'Couldn’t load this photo', photoHint: 'Touch and hold the image, then tap “Save to Photos”', shareDots: 'Share…', done: 'Done', shareFailed: 'Sharing failed', shareFallback: 'Sharing isn’t supported here — image downloaded instead',
       opened: 'Board opened', badFile: 'Can’t open this file',
       helpBody: `<ul>
         <li><b>Tap a pen</b> to use it; tap the selected pen again (or long-press) to <b>change its color and size</b>.</li>
@@ -102,7 +102,7 @@
         <li>The hand button turns on <b>stylus mode</b>: only a stylus draws, fingers move and zoom.</li>
         <li><b>Pinch</b> to zoom, <b>drag with two fingers</b> to move the board.</li>
         <li><b>Two-finger tap</b> to undo, <b>three-finger tap</b> to redo.</li>
-        <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them. <b>Touch and hold a photo</b> to adjust or delete it.</li>
+        <li>The photo button <b>inserts a photo</b> from your library — position and size it, then tap Done. Photos sit under your ink, so the eraser never erases them. <b>Touch and hold a photo</b> to adjust or delete it; with “Move ink with photo” on, the ink on it moves, resizes and deletes along with it.</li>
         <li>The download button <b>saves the board as a photo</b>. On iPhone/iPad, touch and hold the image and tap “Save to Photos”.</li>
         <li>The trash can clears the board — you can <b>undo</b> right away.</li>
         <li>Your board is saved on this device automatically and works offline.</li>
@@ -131,7 +131,7 @@
     board: 'white',      // board used in light mode
     darkBoard: 'slate',  // board used in dark mode
     paper: 'plain',
-    settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light' },
+    settings: { penOnly: false, pressure: true, twoFingerUndo: true, appearance: 'light', inkFollowsPhoto: true },
     lang: null, // null = follow device language
     strokes: [],
     images: [], // placed photos: {id, x, y, w, h} in board coordinates; pixels live in IndexedDB
@@ -380,7 +380,8 @@
   function renderAll() {
     drawPaper(pctx, W, H, state.view, state.paper, boardDef(), dpr);
     drawPhotos(pctx, state.view, state.images, dpr);
-    renderInk(ictx, state.view, state.strokes, dpr);
+    const moving = placing && placing.inkOn ? placing.attached : null;
+    renderInk(ictx, state.view, moving ? state.strokes.filter(st => !moving.has(st)) : state.strokes, dpr);
     if (drawing && current) drawStroke(ictx, current);
     updateZoomBadge();
   }
@@ -407,8 +408,13 @@
     if (!a) return;
     if (a.type === 'add') state.strokes.pop();
     else if (a.type === 'image') state.images = state.images.filter(im => im !== a.image);
-    else if (a.type === 'image-edit') Object.assign(a.image, a.before);
-    else if (a.type === 'image-del') state.images.splice(Math.min(a.index, state.images.length), 0, a.image);
+    else if (a.type === 'image-edit') {
+      Object.assign(a.image, a.before);
+      for (const s of a.strokes || []) Object.assign(s.stroke, s.before);
+    } else if (a.type === 'image-del') {
+      state.images.splice(Math.min(a.index, state.images.length), 0, a.image);
+      for (const s of a.strokes || []) state.strokes.splice(Math.min(s.index, state.strokes.length), 0, s.stroke);
+    }
     else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
     redoStack.push(a);
     renderAll(); save();
@@ -418,8 +424,14 @@
     if (!a) return;
     if (a.type === 'add') state.strokes.push(a.stroke);
     else if (a.type === 'image') state.images.push(a.image);
-    else if (a.type === 'image-edit') Object.assign(a.image, a.after);
-    else if (a.type === 'image-del') state.images = state.images.filter(im => im !== a.image);
+    else if (a.type === 'image-edit') {
+      Object.assign(a.image, a.after);
+      for (const s of a.strokes || []) Object.assign(s.stroke, s.after);
+    } else if (a.type === 'image-del') {
+      state.images = state.images.filter(im => im !== a.image);
+      const gone = new Set((a.strokes || []).map(s => s.stroke));
+      state.strokes = state.strokes.filter(st => !gone.has(st));
+    }
     else if (a.type === 'clear') { state.strokes = []; state.images = []; }
     undoStack.push(a);
     renderAll(); save();
@@ -1386,14 +1398,35 @@
     layer.innerHTML = `<div class="place-hint">${t('placeHint')}</div>
       <div class="place-box"><span class="place-handle" aria-hidden="true"></span></div>
       <div class="place-bar">
-        ${image ? `<button class="pill danger" data-act="delete">${t('deletePhoto')}</button>` : ''}
-        <button class="pill" data-act="cancel">${t('cancel')}</button>
-        <button class="pill primary" data-act="done">${t('done')}</button>
+        <label class="place-opt" hidden><span>${t('inkFollows')}</span>
+          <span class="switch"><input type="checkbox" data-k="inkFollows"><span></span></span></label>
+        <div class="place-btns">
+          ${image ? `<button class="pill danger" data-act="delete">${t('deletePhoto')}</button>` : ''}
+          <button class="pill" data-act="cancel">${t('cancel')}</button>
+          <button class="pill primary" data-act="done">${t('done')}</button>
+        </div>
       </div>`;
     const boxEl = layer.querySelector('.place-box');
     boxEl.prepend(img.cloneNode());
+    const inkCanvas = document.createElement('canvas');
+    inkCanvas.className = 'place-ink';
+    boxEl.insertBefore(inkCanvas, boxEl.querySelector('.place-handle'));
     document.body.appendChild(layer);
-    placing = { id, aspect, box, layer, boxEl, image, pointers: new Map(), gesture: null };
+    // ink drawn on this photo can travel with it
+    const attached = image ? inkOnPhoto(image) : new Set();
+    placing = { id, aspect, box, layer, boxEl, image, inkCanvas, attached, inkOn: attached.size > 0 && state.settings.inkFollowsPhoto, pointers: new Map(), gesture: null };
+    if (attached.size) {
+      const opt = layer.querySelector('.place-opt');
+      const inp = opt.querySelector('input');
+      opt.hidden = false;
+      inp.checked = placing.inkOn;
+      inp.addEventListener('change', () => {
+        placing.inkOn = inp.checked;
+        state.settings.inkFollowsPhoto = inp.checked;
+        save();
+        layoutPlaceBox(); renderAll();
+      });
+    }
     layoutPlaceBox();
     if (image) {
       renderAll(); // hide the original while it is being edited
@@ -1423,6 +1456,36 @@
     boxEl.style.transform = `translate(${box.x}px, ${box.y}px)`;
     boxEl.style.width = box.w + 'px';
     boxEl.style.height = box.h + 'px';
+    drawPlaceInk();
+  }
+  // Strokes that lie (almost) entirely on the photo belong to it.
+  function inkOnPhoto(im) {
+    const set = new Set();
+    for (const st of state.strokes) {
+      const n = st.p.length / 2;
+      let inside = 0;
+      const pad = st.w / 2 + 2;
+      for (let i = 0; i < st.p.length; i += 2) {
+        const x = st.p[i], y = st.p[i + 1];
+        if (x >= im.x - pad && x <= im.x + im.w + pad && y >= im.y - pad && y <= im.y + im.h + pad) inside++;
+      }
+      if (n && inside / n >= 0.9) set.add(st);
+    }
+    return set;
+  }
+  // Preview the attached ink inside the box while moving / resizing.
+  function drawPlaceInk() {
+    const P = placing;
+    const cv = P.inkCanvas;
+    if (!P.image || !P.inkOn || !P.attached.size) { cv.hidden = true; return; }
+    cv.hidden = false;
+    cv.width = Math.max(1, Math.round(P.box.w * dpr));
+    cv.height = Math.max(1, Math.round(P.box.h * dpr));
+    const ctx = cv.getContext('2d');
+    const k = P.box.w / P.image.w; // screen px per board unit
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, -P.image.x * k * dpr, -P.image.y * k * dpr);
+    for (const st of state.strokes) if (P.attached.has(st)) drawStroke(ctx, st);
+    ctx.globalCompositeOperation = 'source-over';
   }
   function placeGestureStart() {
     const P = placing;
@@ -1483,8 +1546,18 @@
       if (keep) {
         const before = { x: P.image.x, y: P.image.y, w: P.image.w, h: P.image.h };
         if (before.x !== rect.x || before.y !== rect.y || before.w !== rect.w || before.h !== rect.h) {
+          const f = rect.w / before.w;
+          const strokes = [];
+          if (P.inkOn) {
+            for (const st of P.attached) {
+              const p = st.p.map((v, i) => i % 2 === 0 ? r1(rect.x + (v - before.x) * f) : r1(rect.y + (v - before.y) * f));
+              const moved = { stroke: st, before: { p: st.p, w: st.w }, after: { p, w: r1(st.w * f) } };
+              Object.assign(st, moved.after);
+              strokes.push(moved);
+            }
+          }
           Object.assign(P.image, rect);
-          pushAction({ type: 'image-edit', image: P.image, before, after: rect });
+          pushAction({ type: 'image-edit', image: P.image, before, after: rect, strokes });
           save();
         }
       }
@@ -1519,7 +1592,12 @@
     P.layer.remove();
     const index = state.images.indexOf(P.image);
     if (index >= 0) state.images.splice(index, 1);
-    const action = { type: 'image-del', image: P.image, index };
+    const strokes = [];
+    if (P.inkOn) {
+      state.strokes.forEach((st, i) => { if (P.attached.has(st)) strokes.push({ stroke: st, index: i }); });
+      state.strokes = state.strokes.filter(st => !P.attached.has(st));
+    }
+    const action = { type: 'image-del', image: P.image, index, strokes };
     pushAction(action);
     renderAll(); save();
     toast(t('photoDeleted'), t('undo'), () => { if (undoStack[undoStack.length - 1] === action) undo(); });
