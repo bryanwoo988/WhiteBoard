@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.16.4';
+  const VERSION = '1.17.0';
   const STORE_KEY = 'whiteboard.v1';
 
   // ---------- Constants ----------
@@ -605,8 +605,82 @@
     return { minX, minY, maxX, maxY };
   }
 
+  // A stroke's outline is built once as Path2D objects and reused on every redraw.
+  // Pressure strokes are split into runs of segments that share a width: one
+  // stroke() per run instead of one per segment, with the same picture.
+  // Cached against the point list, which is replaced (never edited) once a stroke
+  // is finished; the stroke being drawn grows, so its length is checked too.
+  const pathCache = new WeakMap();
+  const hasPath2D = typeof Path2D === 'function';
+  function strokePaths(st) {
+    const c = pathCache.get(st);
+    if (c && c.p === st.p && c.n === st.p.length && c.r === st.r && c.w === st.w && c.k === st.k) return c.v;
+    const v = buildPaths(st, Path2D);
+    pathCache.set(st, { p: st.p, n: st.p.length, r: st.r, w: st.w, k: st.k, v });
+    return v;
+  }
+  function buildPaths(st, PathType) {
+    const p = st.p, n = p.length / 2;
+    if (n === 1) {
+      const dot = new PathType();
+      dot.arc(p[0], p[1], strokeWidthAt(st, 0) / 2, 0, Math.PI * 2);
+      return { dot };
+    }
+    if (st.k || !st.r) {
+      const path = new PathType();
+      path.moveTo(p[0], p[1]);
+      if (st.k) {
+        // snapped shape: straight edges (k 2 = closed)
+        for (let i = 1; i < n; i++) path.lineTo(p[i * 2], p[i * 2 + 1]);
+        if (st.k === 2) path.closePath();
+      } else {
+        for (let i = 1; i < n - 1; i++) {
+          const mx = (p[i * 2] + p[i * 2 + 2]) / 2, my = (p[i * 2 + 1] + p[i * 2 + 3]) / 2;
+          path.quadraticCurveTo(p[i * 2], p[i * 2 + 1], mx, my);
+        }
+        path.lineTo(p[(n - 1) * 2], p[(n - 1) * 2 + 1]);
+      }
+      return { runs: [{ w: st.w, path }] };
+    }
+    // pressure: the same pieces drawSegment draws, joined while the width stays the same
+    const runs = [];
+    let run = null;
+    for (let i = 1; i < n; i++) {
+      const w = strokeWidthAt(st, i);
+      const x0 = p[(i - 1) * 2], y0 = p[(i - 1) * 2 + 1], x1 = p[i * 2], y1 = p[i * 2 + 1];
+      if (!run || run.w !== w) {
+        run = { w, path: new PathType() };
+        runs.push(run);
+        if (i === 1) run.path.moveTo(x0, y0);
+        else run.path.moveTo((p[(i - 2) * 2] + x0) / 2, (p[(i - 2) * 2 + 1] + y0) / 2);
+      }
+      if (i === n - 1) run.path.quadraticCurveTo(x0, y0, x1, y1);
+      else run.path.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+    }
+    return { runs };
+  }
+
   function drawStroke(ctx, st) {
     if (st.T != null) { drawText(ctx, st); return; }
+    if (!st.p.length) return;
+    if (!hasPath2D) { drawStrokeDirect(ctx, st); return; }
+    // highlighter: see-through and multiplied, so ink underneath stays dark
+    ctx.globalAlpha = st.h ? HL_ALPHA : 1;
+    ctx.globalCompositeOperation = st.e ? 'destination-out' : st.h ? 'multiply' : 'source-over';
+    ctx.strokeStyle = ctx.fillStyle = st.e ? '#000' : inkColor(st.c);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const v = strokePaths(st);
+    if (v.dot) ctx.fill(v.dot);
+    else {
+      if (st.k) { ctx.lineJoin = 'miter'; ctx.miterLimit = 6; }
+      for (const r of v.runs) { ctx.lineWidth = r.w; ctx.stroke(r.path); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // the old way, for browsers without Path2D
+  function drawStrokeDirect(ctx, st) {
     const p = st.p;
     const n = p.length / 2;
     if (!n) return;
@@ -774,44 +848,88 @@
     if (undoStack.length > 500) undoStack.shift();
     redoStack = [];
   }
+  // Changes that only touch some ink redraw just the area around it;
+  // photos or the whole board redraw everything.
+  function actionInk(a) {
+    if (a.type === 'add') return [a.stroke, ...(a.removed || []).map(it => it.stroke)];
+    if (a.type === 'multi-add') return a.items;
+    if (a.type === 'multi-del') return a.items.map(it => it.stroke);
+    if (a.type === 'edit') return a.changes.map(c => c.stroke);
+    return null;
+  }
+  function inkArea(list, into) {
+    const b = into || { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const st of list) {
+      if (!st.p || !st.p.length) continue;
+      const r = cachedBounds(st);
+      const pad = st.T != null ? st.w * 0.25 : 0; // italic letters can lean past the measured box
+      b.minX = Math.min(b.minX, r.minX - pad); b.minY = Math.min(b.minY, r.minY - pad);
+      b.maxX = Math.max(b.maxX, r.maxX + pad); b.maxY = Math.max(b.maxY, r.maxY + pad);
+    }
+    return b;
+  }
+  function historyStep(a, apply) {
+    const ink = actionInk(a);
+    const area = ink ? inkArea(ink) : null;
+    apply();
+    if (ink) {
+      inkArea(ink, area); // where it was and where it is now
+      if (isFinite(area.minX)) renderInkRegion(area);
+    } else renderAll();
+    save();
+  }
+  // take strokes out of the board, by identity
+  function removeStrokes(list) {
+    const gone = new Set(list);
+    state.strokes = state.strokes.filter(st => !gone.has(st));
+  }
   function undo() {
     const a = undoStack.pop();
     if (!a) return;
-    if (a.type === 'add') state.strokes.pop();
-    else if (a.type === 'image') state.images = state.images.filter(im => im !== a.image);
-    else if (a.type === 'image-edit') {
-      Object.assign(a.image, a.before);
-      for (const s of a.strokes || []) Object.assign(s.stroke, s.before);
-    } else if (a.type === 'image-del') {
-      state.images.splice(Math.min(a.index, state.images.length), 0, a.image);
-      for (const s of a.strokes || []) state.strokes.splice(Math.min(s.index, state.strokes.length), 0, s.stroke);
-    }
-    else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
-    else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.before); }
-    else if (a.type === 'multi-add') { const gone = new Set(a.items); state.strokes = state.strokes.filter(st => !gone.has(st)); }
-    else if (a.type === 'multi-del') { for (const it of a.items) state.strokes.splice(Math.min(it.index, state.strokes.length), 0, it.stroke); }
+    historyStep(a, () => {
+      if (a.type === 'add') {
+        const i = state.strokes.lastIndexOf(a.stroke);
+        if (i >= 0) state.strokes.splice(i, 1);
+        // ink this eraser stroke had fully wiped out comes back
+        for (const it of a.removed || []) state.strokes.splice(Math.min(it.index, state.strokes.length), 0, it.stroke);
+      }
+      else if (a.type === 'image') state.images = state.images.filter(im => im !== a.image);
+      else if (a.type === 'image-edit') {
+        Object.assign(a.image, a.before);
+        for (const s of a.strokes || []) Object.assign(s.stroke, s.before);
+      } else if (a.type === 'image-del') {
+        state.images.splice(Math.min(a.index, state.images.length), 0, a.image);
+        for (const s of a.strokes || []) state.strokes.splice(Math.min(s.index, state.strokes.length), 0, s.stroke);
+      }
+      else if (a.type === 'clear') { state.strokes = a.strokes; state.images = a.images || []; }
+      else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.before); }
+      else if (a.type === 'multi-add') removeStrokes(a.items);
+      else if (a.type === 'multi-del') { for (const it of a.items) state.strokes.splice(Math.min(it.index, state.strokes.length), 0, it.stroke); }
+    });
     redoStack.push(a);
-    renderAll(); save();
   }
   function redo() {
     const a = redoStack.pop();
     if (!a) return;
-    if (a.type === 'add') state.strokes.push(a.stroke);
-    else if (a.type === 'image') state.images.push(a.image);
-    else if (a.type === 'image-edit') {
-      Object.assign(a.image, a.after);
-      for (const s of a.strokes || []) Object.assign(s.stroke, s.after);
-    } else if (a.type === 'image-del') {
-      state.images = state.images.filter(im => im !== a.image);
-      const gone = new Set((a.strokes || []).map(s => s.stroke));
-      state.strokes = state.strokes.filter(st => !gone.has(st));
-    }
-    else if (a.type === 'clear') { state.strokes = []; state.images = []; }
-    else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.after); }
-    else if (a.type === 'multi-add') state.strokes.push(...a.items);
-    else if (a.type === 'multi-del') { const gone = new Set(a.items.map(it => it.stroke)); state.strokes = state.strokes.filter(st => !gone.has(st)); }
+    historyStep(a, () => {
+      if (a.type === 'add') {
+        if (a.removed) removeStrokes(a.removed.map(it => it.stroke));
+        state.strokes.push(a.stroke);
+      }
+      else if (a.type === 'image') state.images.push(a.image);
+      else if (a.type === 'image-edit') {
+        Object.assign(a.image, a.after);
+        for (const s of a.strokes || []) Object.assign(s.stroke, s.after);
+      } else if (a.type === 'image-del') {
+        state.images = state.images.filter(im => im !== a.image);
+        removeStrokes((a.strokes || []).map(s => s.stroke));
+      }
+      else if (a.type === 'clear') { state.strokes = []; state.images = []; }
+      else if (a.type === 'edit') { for (const c of a.changes) Object.assign(c.stroke, c.after); }
+      else if (a.type === 'multi-add') state.strokes.push(...a.items);
+      else if (a.type === 'multi-del') removeStrokes(a.items.map(it => it.stroke));
+    });
     undoStack.push(a);
-    renderAll(); save();
   }
   function clearBoard() {
     commitText(); if (placing) endPlacing(true);
@@ -919,11 +1037,125 @@
     const st = current;
     current = null;
     if (cancel) { renderAll(); return; }
-    state.strokes.push(st);
-    pushAction({ type: 'add', stroke: st });
+    const area = cachedBounds(st);
+    if (st.e) {
+      // ink this eraser stroke finished wiping out is taken off the board
+      const removed = wipeCovered(st);
+      const touchesInk = state.strokes.some(o => !o.e && boxesOverlap(cachedBounds(o), area));
+      if (touchesInk) pushAction({ type: 'add', stroke: st, removed: removed.length ? removed : undefined });
+      else if (removed.length) pushAction({ type: 'multi-del', items: removed }); // nothing else under it: the eraser mark itself isn't needed
+      if (touchesInk) state.strokes.push(st);
+    } else {
+      state.strokes.push(st);
+      pushAction({ type: 'add', stroke: st });
+    }
     // redraw the stroke's area to finish the tail with the final smoothing
-    renderInkRegion(cachedBounds(st));
+    renderInkRegion(area);
     save();
+  }
+
+  // ---------- Erased ink ----------
+  // The eraser paints "nothing" over the ink under it, so erased ink used to stay
+  // on the board: drawn on every redraw and saved every time. Ink that eraser
+  // strokes after it cover completely can't be seen any more and is removed (undo
+  // brings it back). The test only removes a stroke when every part of it, with
+  // its full width and a safety margin, sits inside one eraser stroke's path.
+  const boxesOverlap = (a, b) => !(a.maxX < b.minX || a.minX > b.maxX || a.maxY < b.minY || a.minY > b.maxY);
+  // The drawn centre line as quadratic pieces [x0, y0, cx, cy, x1, y1, width]
+  // (the same pieces drawStroke draws).
+  function strokePieces(st) {
+    const p = st.p, n = p.length / 2, out = [];
+    const mid = (i, j, k) => (p[i * 2 + k] + p[j * 2 + k]) / 2;
+    if (n === 1) { out.push([p[0], p[1], p[0], p[1], p[0], p[1], strokeWidthAt(st, 0)]); return out; }
+    if (st.r) {
+      for (let i = 1; i < n; i++) {
+        const x0 = i === 1 ? p[0] : mid(i - 2, i - 1, 0), y0 = i === 1 ? p[1] : mid(i - 2, i - 1, 1);
+        const x1 = i === n - 1 ? p[i * 2] : mid(i - 1, i, 0), y1 = i === n - 1 ? p[i * 2 + 1] : mid(i - 1, i, 1);
+        out.push([x0, y0, p[(i - 1) * 2], p[(i - 1) * 2 + 1], x1, y1, strokeWidthAt(st, i)]);
+      }
+      return out;
+    }
+    let x = p[0], y = p[1];
+    for (let i = 1; i < n - 1; i++) {
+      const x1 = mid(i, i + 1, 0), y1 = mid(i, i + 1, 1);
+      out.push([x, y, p[i * 2], p[i * 2 + 1], x1, y1, st.w]);
+      x = x1; y = y1;
+    }
+    const xe = p[(n - 1) * 2], ye = p[(n - 1) * 2 + 1];
+    out.push([x, y, (x + xe) / 2, (y + ye) / 2, xe, ye, st.w]);
+    return out;
+  }
+  const quadAt = (q, t) => {
+    const u = 1 - t;
+    return [u * u * q[0] + 2 * u * t * q[2] + t * t * q[4], u * u * q[1] + 2 * u * t * q[3] + t * t * q[5]];
+  };
+  // An eraser stroke as short straight pieces [x0, y0, x1, y1, reach]: each lies
+  // within 0.25 of the real curve, and reach is how far from it the eraser surely clears.
+  function eraserChords(er) {
+    const out = [];
+    for (const q of strokePieces(er)) {
+      const ax = q[0] - 2 * q[2] + q[4], ay = q[1] - 2 * q[3] + q[5];
+      const m = Math.max(1, Math.ceil(Math.sqrt(Math.hypot(ax, ay))));
+      const reach = q[6] / 2 - 0.25;
+      let prev = quadAt(q, 0);
+      for (let k = 1; k <= m; k++) {
+        const cur = quadAt(q, k / m);
+        out.push([prev[0], prev[1], cur[0], cur[1], reach]);
+        prev = cur;
+      }
+    }
+    return out;
+  }
+  function chordDist(x, y, c) {
+    const dx = c[2] - c[0], dy = c[3] - c[1], l2 = dx * dx + dy * dy;
+    let t = l2 ? ((x - c[0]) * dx + (y - c[1]) * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(x - (c[0] + t * dx), y - (c[1] + t * dy));
+  }
+  // Is every point of the stroke inside the erased area? budget limits the work.
+  function fullyErased(st, chords, budget) {
+    const STEP = 1, MARGIN = 0.5;
+    for (const q of strokePieces(st)) {
+      const len = Math.hypot(q[2] - q[0], q[3] - q[1]) + Math.hypot(q[4] - q[2], q[5] - q[3]);
+      const m = Math.max(1, Math.ceil(len / STEP));
+      const need = q[6] / 2 + STEP / 2 + MARGIN;
+      for (let k = 0; k <= m; k++) {
+        const [x, y] = quadAt(q, k / m);
+        let ok = false;
+        for (const c of chords) {
+          if (--budget.left < 0) return false;
+          if (c[4] - need > 0 && chordDist(x, y, c) <= c[4] - need) { ok = true; break; }
+        }
+        if (!ok) return false;
+      }
+    }
+    return true;
+  }
+  // Take out ink that the new eraser stroke (with the erasers before it) wiped out.
+  // Returns the removed strokes with their places, for undo.
+  function wipeCovered(er) {
+    if (!er.p.length) return [];
+    const area = cachedBounds(er);
+    const chordsOf = new Map();
+    const chords = (e) => { let c = chordsOf.get(e); if (!c) { c = eraserChords(e); chordsOf.set(e, c); } return c; };
+    const budget = { left: 3e6 };
+    const removed = [];
+    const list = state.strokes;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      // text and snapped shapes (sharp corners reach past the line) are left alone
+      if (st.e || st.T != null || st.k || !st.p || !st.p.length) continue;
+      const b = cachedBounds(st);
+      if (!boxesOverlap(b, area)) continue;
+      // erasers drawn after this stroke, the new one included
+      const cover = [];
+      for (let j = i + 1; j < list.length; j++) if (list[j].e && !list[j].k && boxesOverlap(cachedBounds(list[j]), b)) cover.push(...chords(list[j]));
+      cover.push(...chords(er));
+      if (fullyErased(st, cover, budget)) removed.push({ stroke: st, index: i });
+      if (budget.left < 0) break;
+    }
+    if (removed.length) removeStrokes(removed.map(it => it.stroke));
+    return removed;
   }
 
 
@@ -1432,7 +1664,14 @@
       Object.assign(item, after);
       pushAction({ type: 'edit', changes: [{ stroke: item, before, after }] });
     } else Object.assign(item, before);
-    renderAll(); save();
+    if (restoreView) renderAll();
+    else {
+      // only the text box's area changed (before and after the edit)
+      const area = inkArea(before ? [{ ...item, ...before }] : []);
+      if (item.T) inkArea([item], area);
+      if (isFinite(area.minX)) renderInkRegion(area);
+    }
+    save();
   }
   // The mouse events a browser sends after a tap would take focus away from the new text box.
   inkCv.addEventListener('mousedown', (e) => { if (textEdit) e.preventDefault(); });
